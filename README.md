@@ -2,6 +2,12 @@
 
 A small social app for close friends: up to 30 friends each, who praise, recommend, ask, and share memories.
 
+## Try it on GitHub (Codespaces)
+
+On the repository page choose **Code > Codespaces > Create codespace on main**. The first start takes a few minutes, then the app starts itself and the terminal shows its address and the demo password. If it does not open, use the **Ports** tab, port 3000.
+
+This is for testing, not hosting: the codespace stops when idle. The port is private to you; making it public in the **Ports** tab lets anyone with the address reach it.
+
 ## Run locally
 
 Needs Node 22, pnpm and Docker.

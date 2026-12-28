@@ -1,0 +1,11 @@
+{
+  "name": "Circle",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "app",
+  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
+  "postCreateCommand": "corepack enable && pnpm install --frozen-lockfile",
+  "postStartCommand": "bash .devcontainer/start.sh",
+  "postAttachCommand": "cat /tmp/circle-info.txt",
+  "forwardPorts": [3000],
+  "portsAttributes": { "3000": { "label": "Circle", "onAutoForward": "openBrowser" } }
+}

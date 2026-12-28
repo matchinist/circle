@@ -1,0 +1,24 @@
+services:
+  app:
+    image: mcr.microsoft.com/devcontainers/javascript-node:22
+    volumes: ["../..:/workspaces:cached"]
+    command: sleep infinity
+    environment:
+      DATABASE_URL: postgres://circle:circle@db:5432/circle
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: circle
+      POSTGRES_PASSWORD: circle
+      POSTGRES_DB: circle
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U circle"]
+      interval: 2s
+      retries: 30
+volumes:
+  pgdata:
