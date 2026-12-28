@@ -3,7 +3,7 @@
   "dockerComposeFile": "docker-compose.yml",
   "service": "app",
   "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
-  "postCreateCommand": "corepack enable && pnpm install --frozen-lockfile",
+  "postCreateCommand": "sudo env \"PATH=$PATH\" corepack enable && CI=true pnpm install --frozen-lockfile",
   "postStartCommand": "bash .devcontainer/start.sh",
   "postAttachCommand": "cat /tmp/circle-info.txt",
   "forwardPorts": [3000],
