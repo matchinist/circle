@@ -7,7 +7,8 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "pnpm --filter @circle/api dev",
+    "dev": "pnpm -r --parallel dev",
+    "build": "pnpm -r build",
     "migrate": "pnpm --filter @circle/api migrate",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test"

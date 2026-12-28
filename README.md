@@ -14,6 +14,8 @@ pnpm migrate
 pnpm dev
 ```
 
+Open http://localhost:5173. To try it with two people, sign in as a second username in a private window and open an invite link there.
+
 Tests use a separate database:
 
 ```bash
@@ -24,6 +26,7 @@ pnpm test
 ## Layout
 
 - `apps/api`: Fastify API, SQL migrations, tests
+- `apps/web`: React web app (Vite). In development it forwards `/api` to the API
 - `packages/shared`: interaction types and their validation, shared with future clients
 
 ## Rules
@@ -51,7 +54,7 @@ All routes except `/health` and `/auth/dev-login` need `Authorization: Bearer <t
 
 ## Adding an action type
 
-Add an entry to `INTERACTION_TYPES` in `packages/shared/src/interactions.ts`. Set `replyTo` if it is a reply.
+Add an entry to `INTERACTION_TYPES` in `packages/shared/src/interactions.ts`. Set `replyTo` if it is a reply. Then describe its form in `apps/web/src/types.ts` (the type check fails until you do).
 
 ## Before launch
 

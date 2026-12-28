@@ -114,6 +114,8 @@ describe("interactions", () => {
       });
     expect((await answer(cat)).statusCode).toBe(400);
     expect((await answer(bob)).statusCode).toBe(201);
+    const [latest] = (await cat.call("GET", "/feed")).json().items;
+    expect(latest).toMatchObject({ type: "answer", parentText: "Why?" });
   });
 });
 
