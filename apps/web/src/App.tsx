@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, session, type User } from "./api.ts";
+import { Logo } from "./brand.tsx";
 import { Composer } from "./Composer.tsx";
 import { Feed } from "./Feed.tsx";
 import { Friends } from "./Friends.tsx";
@@ -88,7 +89,9 @@ function Home() {
   return (
     <main>
       <header>
-        <h1>Circle</h1>
+        <h1 className="wordmark">
+          <Logo size={32} /> Circle
+        </h1>
         <span>
           {me.displayName}{" "}
           <button
@@ -117,6 +120,7 @@ function Home() {
         </section>
       )}
       {notice && <p role="status">{notice}</p>}
+      {me.isDemo && <p className="muted">Demo account with made-up people. It resets when the app restarts.</p>}
 
       <nav>
         <button aria-pressed={tab === "feed"} onClick={() => setTab("feed")}>
@@ -133,7 +137,7 @@ function Home() {
           <Feed me={me} version={version} onChange={refresh} />
         </>
       ) : (
-        <Friends friends={friends} onChange={refresh} />
+        <Friends friends={friends} isDemo={me.isDemo} onChange={refresh} />
       )}
     </main>
   );

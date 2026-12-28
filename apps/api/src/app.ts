@@ -15,10 +15,11 @@ interface Options {
   authRateLimit?: number;
   trustProxy?: boolean;
   webDir?: string;
+  demoPassword?: string;
   logger?: boolean;
 }
 
-export function buildApp({ sql, mailer, appUrl, authRateLimit = 10, trustProxy = false, webDir, logger = false }: Options) {
+export function buildApp({ sql, mailer, appUrl, authRateLimit = 10, trustProxy = false, webDir, demoPassword, logger = false }: Options) {
   // Request logging is off because invite tokens appear in URLs.
   const app = Fastify({ logger, trustProxy, disableRequestLogging: true });
 
@@ -45,7 +46,7 @@ export function buildApp({ sql, mailer, appUrl, authRateLimit = 10, trustProxy =
         return { ok: true };
       });
 
-      api.register(authRoutes({ sql, mailer, appUrl, rateLimitMax: authRateLimit }));
+      api.register(authRoutes({ sql, mailer, appUrl, rateLimitMax: authRateLimit, demoPassword }));
 
       api.register(async (authed) => {
         authed.addHook("preHandler", requireUser(sql));

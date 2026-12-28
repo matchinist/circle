@@ -1,8 +1,15 @@
 import { MAX_FRIENDS } from "@circle/shared";
 import { useCallback, useEffect, useState } from "react";
 import { api, session, type User } from "./api.ts";
+import { Avatar } from "./brand.tsx";
 
-export function Friends({ friends, onChange }: { friends: User[]; onChange: () => void }) {
+interface Props {
+  friends: User[];
+  isDemo?: boolean;
+  onChange: () => void;
+}
+
+export function Friends({ friends, isDemo, onChange }: Props) {
   const [link, setLink] = useState("");
   const [error, setError] = useState("");
 
@@ -62,7 +69,7 @@ export function Friends({ friends, onChange }: { friends: User[]; onChange: () =
         <p>
           {friends.length} of {MAX_FRIENDS} close friends
         </p>
-        <button onClick={invite} disabled={friends.length >= MAX_FRIENDS}>
+        <button onClick={invite} disabled={isDemo || friends.length >= MAX_FRIENDS}>
           Create invite link
         </button>
         {link && (
@@ -75,7 +82,10 @@ export function Friends({ friends, onChange }: { friends: User[]; onChange: () =
       </section>
       {friends.map((friend) => (
         <div className="card row" key={friend.id}>
-          <span>{friend.displayName}</span>
+          <span className="who">
+            <Avatar name={friend.displayName} />
+            {friend.displayName}
+          </span>
           <span>
             <button className="link" onClick={() => remove(friend)}>
               Remove
@@ -97,10 +107,14 @@ export function Friends({ friends, onChange }: { friends: User[]; onChange: () =
         </div>
       ))}
 
-      <h2>Your account</h2>
-      <button className="link" onClick={deleteAccount}>
-        Delete my account
-      </button>
+      {!isDemo && (
+        <>
+          <h2>Your account</h2>
+          <button className="link" onClick={deleteAccount}>
+            Delete my account
+          </button>
+        </>
+      )}
     </>
   );
 }

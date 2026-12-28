@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type Interaction, type User } from "./api.ts";
+import { Avatar } from "./brand.tsx";
 import { InteractionForm } from "./Composer.tsx";
 import { TYPE_UI } from "./types.ts";
 
@@ -59,11 +60,15 @@ function Item({ item, me, onChange }: { item: Interaction; me: User; onChange: (
 
   return (
     <article className="card">
-      <p>
-        <strong className="name">{name(item.actor)}</strong> {TYPE_UI[item.type].verb}{" "}
-        <strong>{name(item.recipient)}</strong>
-        {category && ` for ${category}`}
-      </p>
+      <div className="who">
+        <Avatar name={item.actor.displayName} />
+        <p>
+          <strong className="name">{name(item.actor)}</strong> {TYPE_UI[item.type].verb}{" "}
+          <strong>{name(item.recipient)}</strong>
+          {category && ` for ${category}`}
+        </p>
+        <span className="tag">{TYPE_UI[item.type].label}</span>
+      </div>
       {item.parentText && <blockquote>{item.parentText}</blockquote>}
       {title && (
         <p>

@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.ts";
 import { connect } from "../src/db.ts";
 import type { Mail } from "../src/mailer.ts";
+import { resetDemo } from "../src/demo.ts";
 import { migrate } from "../src/migrations.ts";
 
 const url = process.env.TEST_DATABASE_URL ?? "postgres://circle:circle@localhost:5432/circle_test";
@@ -266,5 +267,39 @@ describe("account deletion", () => {
     expect(await sql`SELECT 1 FROM users WHERE email = 'ann@example.com'`).toHaveLength(0);
     expect(await sql`SELECT 1 FROM login_tokens`).toHaveLength(0);
     expect(await sql`SELECT 1 FROM invites WHERE inviter_id = ${ann.id}`).toHaveLength(0);
+  });
+});
+
+describe("demo account", () => {
+  const demoPassword = "correct-horse-battery";
+  const site = () => buildApp({ sql, mailer, appUrl, demoPassword });
+  const login = (app_: ReturnType<typeof site>, password: string) =>
+    app_.inject({ method: "POST", url: "/api/auth/demo", payload: { username: "demo", password } });
+
+  it("is off unless a password is configured", async () => {
+    expect((await post("/auth/demo", { username: "demo", password: demoPassword })).statusCode).toBe(404);
+    expect((await app.inject("/api/auth/options")).json()).toEqual({ demo: false });
+  });
+
+  it("opens a filled feed that cannot reach real accounts", async () => {
+    await resetDemo(sql, true);
+    await resetDemo(sql, true);
+    const demo = site();
+    expect((await login(demo, "wrong-password")).statusCode).toBe(403);
+    const headers = { authorization: `Bearer ${(await login(demo, demoPassword)).json().token}` };
+    const get = async (url: string) => (await demo.inject({ url: `/api${url}`, headers })).json();
+    expect((await get("/me")).isDemo).toBe(true);
+    expect((await get("/feed")).items).toHaveLength(7);
+
+    const real = await signUp("ann");
+    expect(await feedIds(real)).toEqual([]);
+    const { token } = (await real.call("POST", "/invites")).json();
+    for (const [method, url] of [["POST", "/invites"], ["POST", `/invites/${token}/accept`], ["DELETE", "/me"]] as const) {
+      expect((await demo.inject({ method, url: `/api${url}`, headers })).statusCode).toBe(403);
+    }
+    await demo.close();
+
+    await resetDemo(sql, false);
+    expect(await sql`SELECT 1 FROM users`).toHaveLength(1);
   });
 });

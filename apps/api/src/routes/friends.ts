@@ -1,13 +1,22 @@
 import { MAX_FRIENDS } from "@circle/shared";
-import type { FastifyPluginAsync } from "fastify";
+import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { hashToken, newToken } from "../auth.ts";
 import type { Sql } from "../db.ts";
+import { DEMO_DOMAIN } from "../demo.ts";
 import { HttpError } from "../errors.ts";
 
 export const friendRoutes = (sql: Sql): FastifyPluginAsync => async (app) => {
+  // The demo password is shared, so its account must not reach real people or be destroyed.
+  const notInDemo = async (request: FastifyRequest) => {
+    const [demo] = await sql`
+      SELECT 1 FROM users WHERE id = ${request.userId} AND email LIKE ${"%" + DEMO_DOMAIN}`;
+    if (demo) throw new HttpError(403, "Not available in the demo");
+  };
+
   app.get("/me", async (request) => {
-    const [user] = await sql`SELECT id, display_name AS "displayName" FROM users WHERE id = ${request.userId}`;
+    const [user] = await sql`SELECT id, display_name AS "displayName", COALESCE(email LIKE ${"%" + DEMO_DOMAIN}, false) AS "isDemo"
+      FROM users WHERE id = ${request.userId}`;
     return user;
   });
 
@@ -60,7 +69,7 @@ export const friendRoutes = (sql: Sql): FastifyPluginAsync => async (app) => {
   });
 
   // Everything that belongs to the account goes with it, through ON DELETE CASCADE.
-  app.delete("/me", async (request, reply) => {
+  app.delete("/me", { preHandler: notInDemo }, async (request, reply) => {
     await sql.begin(async (tx) => {
       // Sign-in links are keyed by email, not by user.
       await tx`DELETE FROM login_tokens WHERE email = (SELECT email FROM users WHERE id = ${request.userId})`;
@@ -69,7 +78,7 @@ export const friendRoutes = (sql: Sql): FastifyPluginAsync => async (app) => {
     return reply.status(204).send();
   });
 
-  app.post("/invites", async (request, reply) => {
+  app.post("/invites", { preHandler: notInDemo }, async (request, reply) => {
     const token = newToken();
     const [invite] = await sql`
       INSERT INTO invites (token_hash, inviter_id, expires_at)
@@ -91,7 +100,7 @@ export const friendRoutes = (sql: Sql): FastifyPluginAsync => async (app) => {
     return invite;
   });
 
-  app.post("/invites/:token/accept", async (request) => {
+  app.post("/invites/:token/accept", { preHandler: notInDemo }, async (request) => {
     const { token } = z.object({ token: z.string().max(100) }).parse(request.params);
     try {
       return await sql.begin(async (tx) => {

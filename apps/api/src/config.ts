@@ -1,7 +1,10 @@
 export function loadConfig(env = process.env) {
   if (!env.DATABASE_URL) throw new Error("DATABASE_URL is required");
+  const demoPassword = env.DEMO_PASSWORD || undefined;
+  if (demoPassword && demoPassword.length < 12) throw new Error("DEMO_PASSWORD must be at least 12 characters");
   return {
     databaseUrl: env.DATABASE_URL,
+    demoPassword,
     port: Number(env.PORT ?? 3000),
     host: env.HOST ?? "127.0.0.1",
     // The built web app to serve. Unset in development, where Vite serves it.

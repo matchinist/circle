@@ -10,7 +10,18 @@ export function Composer({ friends, onSent }: { friends: User[]; onSent: () => v
   const [type, setType] = useState<InteractionType>("praise");
   const [recipientId, setRecipientId] = useState("");
 
+  const [open, setOpen] = useState(false);
+
   if (!friends.length) return <p className="muted">Invite a friend from the Friends tab to get started.</p>;
+
+  // Closed by default, so the feed is what you see first.
+  if (!open) {
+    return (
+      <button className="card compose" onClick={() => setOpen(true)}>
+        Share something with a friend…
+      </button>
+    );
+  }
 
   return (
     <section className="card">

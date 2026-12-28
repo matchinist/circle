@@ -4,6 +4,20 @@
   line-height: 1.4;
 }
 body { margin: 0; }
+.login { max-width: 22rem; }
+.brand { text-align: center; margin: 2rem 0 1.5rem; }
+.brand h1 { margin: 0.25rem 0 0; }
+.wordmark, .who { display: flex; align-items: center; gap: 0.6rem; }
+.wordmark { font-size: 1.4rem; }
+.who p { flex: 1; }
+.avatar { display: inline-grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; border-radius: 50%; color: #fff; font-weight: 700; }
+.violet { background: #6d4aff; }
+.coral { background: #e8505b; }
+.amber { background: #c77700; }
+.green { background: #0b8a66; }
+.blue { background: #1c7ed6; }
+.tag { flex: none; font-size: 0.75rem; padding: 0.15rem 0.6rem; border-radius: 1rem; background: color-mix(in srgb, #6d4aff 18%, transparent); }
+button.compose { display: block; width: 100%; text-align: left; background: none; color: inherit; opacity: 0.75; }
 main { max-width: 34rem; margin: 0 auto; padding: 1rem; }
 header, .row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 nav { display: flex; gap: 0.5rem; margin: 1rem 0; }
@@ -15,6 +29,7 @@ button { font: inherit; padding: 0.4rem 0.9rem; cursor: pointer; }
 button[aria-pressed="true"] { font-weight: 700; text-decoration: underline; }
 button.link { background: none; border: 0; padding: 0 0.4rem; text-decoration: underline; color: inherit; }
 h2 { font-size: 1rem; margin-top: 1.5rem; }
+.card h2 { margin: 0.35rem 0 0.75rem; }
 .muted { opacity: 0.65; font-size: 0.875rem; }
 .name { display: inline-block; }
 .name::first-letter { text-transform: uppercase; }

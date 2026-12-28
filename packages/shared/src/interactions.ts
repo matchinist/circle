@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+// The browser build runs under a policy that forbids generating code, so Zod must not try to.
+z.config({ jitless: true });
+
 const text = (max: number) => z.string().trim().min(1).max(max);
 const webUrl = z.url({ protocol: /^https?$/ }).max(2000);
 

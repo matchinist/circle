@@ -3,6 +3,7 @@ import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { createSession, hashToken, newToken } from "../auth.ts";
 import type { Sql } from "../db.ts";
+import { DEMO_EMAIL, DEMO_USERNAME, passwordMatches } from "../demo.ts";
 import { HttpError } from "../errors.ts";
 import type { Mailer } from "../mailer.ts";
 
@@ -27,10 +28,25 @@ export interface AuthOptions {
   appUrl: string;
   /** Requests per minute from one address to each sign-in route. */
   rateLimitMax: number;
+  /** Enables signing in to the demo account. */
+  demoPassword?: string;
 }
 
-export const authRoutes = ({ sql, mailer, appUrl, rateLimitMax }: AuthOptions): FastifyPluginAsync => async (app) => {
+export const authRoutes = ({ sql, mailer, appUrl, rateLimitMax, demoPassword }: AuthOptions): FastifyPluginAsync => async (app) => {
   await app.register(rateLimit, { max: rateLimitMax, timeWindow: "1 minute" });
+
+  app.get("/auth/options", async () => ({ demo: Boolean(demoPassword) }));
+
+  app.post("/auth/demo", async (request) => {
+    const { username, password } = z
+      .object({ username: z.string().max(100), password: z.string().max(200) })
+      .parse(request.body);
+    if (!demoPassword) throw new HttpError(404, "Not found");
+    const ok = passwordMatches(password, demoPassword) && username.trim().toLowerCase() === DEMO_USERNAME;
+    const [user] = ok ? await sql`SELECT id FROM users WHERE email = ${DEMO_EMAIL}` : [];
+    if (!user) throw new HttpError(403, "Wrong username or password");
+    return { token: await createSession(sql, user.id) };
+  });
 
   // Answers the same way for new and existing addresses, so it does not reveal who has an account.
   app.post("/auth/email", async (request, reply) => {

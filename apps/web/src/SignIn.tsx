@@ -1,10 +1,19 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, session } from "./api.ts";
+import { Logo } from "./brand.tsx";
 
 export function SignIn({ invite }: { invite: string | null }) {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
+
+  const [demo, setDemo] = useState(false);
+
+  useEffect(() => {
+    api<{ demo: boolean }>("GET", "/auth/options")
+      .then((options) => setDemo(options.demo))
+      .catch(() => {});
+  }, []);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -18,8 +27,8 @@ export function SignIn({ invite }: { invite: string | null }) {
   }
 
   return (
-    <main>
-      <h1>Circle</h1>
+    <main className="login">
+      <Brand />
       {sent ? (
         <section className="card">
           <p>Check {email} for your sign-in link. It works for 15 minutes.</p>
@@ -37,7 +46,53 @@ export function SignIn({ invite }: { invite: string | null }) {
           {error && <p role="alert">{error}</p>}
         </form>
       )}
+      {demo && <DemoSignIn />}
     </main>
+  );
+}
+
+function Brand() {
+  return (
+    <div className="brand">
+      <Logo size={88} />
+      <h1>Circle</h1>
+      <p className="muted">Your closest people, up to 30 of them.</p>
+    </div>
+  );
+}
+
+function DemoSignIn() {
+  const [error, setError] = useState("");
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    try {
+      const { token } = await api<{ token: string }>("POST", "/auth/demo", {
+        username: data.get("username"),
+        password: data.get("password"),
+      });
+      session.set(token);
+      location.reload();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  return (
+    <form className="card" onSubmit={submit}>
+      <h2>Try the demo</h2>
+      <label>
+        Username
+        <input name="username" autoComplete="username" required />
+      </label>
+      <label>
+        Password
+        <input name="password" type="password" autoComplete="current-password" required />
+      </label>
+      <button>Sign in to the demo</button>
+      {error && <p role="alert">{error}</p>}
+    </form>
   );
 }
 
@@ -68,8 +123,8 @@ export function ConfirmSignIn({ token }: { token: string }) {
   }
 
   return (
-    <main>
-      <h1>Circle</h1>
+    <main className="login">
+      <Brand />
       {link && (
         <form className="card" onSubmit={submit}>
           <p>Signing in as {link.email}</p>
