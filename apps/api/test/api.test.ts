@@ -1,4 +1,7 @@
 import { MAX_FRIENDS } from "@circle/shared";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.ts";
 import { connect } from "../src/db.ts";
@@ -25,7 +28,7 @@ afterAll(async () => {
   await sql.end();
 });
 
-const post = (url: string, payload: object) => app.inject({ method: "POST", url, payload });
+const post = (url: string, payload: object) => app.inject({ method: "POST", url: `/api${url}`, payload });
 
 /** Asks for a sign-in link and returns the part after "#". */
 async function requestLink(email: string, invite?: string) {
@@ -37,7 +40,7 @@ async function signUp(name: string) {
   const link = await requestLink(`${name}@example.com`);
   const { token } = (await post("/auth/email/verify", { token: link, displayName: name })).json();
   const call = (method: "GET" | "POST" | "DELETE", path: string, payload?: object) =>
-    app.inject({ method, url: path, payload, headers: { authorization: `Bearer ${token}` } });
+    app.inject({ method, url: `/api${path}`, payload, headers: { authorization: `Bearer ${token}` } });
   const { id } = (await call("GET", "/me")).json();
   return { id: id as string, call };
 }
@@ -181,7 +184,7 @@ describe("email sign-in", () => {
     const limited = buildApp({ sql, mailer, appUrl, authRateLimit: 2 });
     const statuses: number[] = [];
     for (let n = 0; n < 3; n++) {
-      const res = await limited.inject({ method: "POST", url: "/auth/email", payload: { email: `${n}@example.com` } });
+      const res = await limited.inject({ method: "POST", url: "/api/auth/email", payload: { email: `${n}@example.com` } });
       statuses.push(res.statusCode);
     }
     await limited.close();
@@ -196,5 +199,20 @@ describe("email sign-in", () => {
     expect((await bob.call("GET", `/invites/${invite}`)).json()).toEqual({ inviterName: "ann" });
     expect((await bob.call("POST", "/auth/sign-out")).statusCode).toBe(204);
     expect((await bob.call("GET", "/me")).statusCode).toBe(401);
+  });
+});
+
+describe("serving the web app", () => {
+  it("serves pages and keeps the API under /api", async () => {
+    const webDir = await mkdtemp(join(tmpdir(), "circle-web-"));
+    await writeFile(join(webDir, "index.html"), "<title>Circle</title>");
+    const site = buildApp({ sql, mailer, appUrl, webDir });
+    for (const url of ["/", "/signin", "/invite/abc"]) {
+      expect((await site.inject(url)).body).toContain("<title>Circle</title>");
+    }
+    expect((await site.inject("/api/health")).json()).toEqual({ ok: true });
+    expect((await site.inject("/api/nope")).statusCode).toBe(404);
+    expect((await site.inject("/api/feed")).statusCode).toBe(401);
+    await site.close();
   });
 });

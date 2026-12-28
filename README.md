@@ -33,6 +33,19 @@ pnpm test
 
 People get a single-use link by email that expires in 15 minutes. To send real email, set `SMTP_URL`, `MAIL_FROM` and `APP_URL` (see `.env.example`). Each address can have 3 unused links at a time, and each visitor is limited to 10 requests a minute on each sign-in route. Behind a reverse proxy, set `TRUST_PROXY=true`.
 
+## Deploy
+
+The `Dockerfile` builds one container that serves the web app and the API, and applies database migrations when it starts. It runs anywhere that has Postgres. It needs `DATABASE_URL`, `APP_URL`, `SMTP_URL` and `MAIL_FROM`.
+
+`render.yaml` sets it up on [Render](https://render.com) with paid plans (about $13 a month plus database storage, when this was written):
+
+1. Get SMTP details from an email provider and verify your sending domain there.
+2. In Render, choose **New > Blueprint** and connect this repository.
+3. Enter `SMTP_URL` (for example `smtps://user:password@smtp.example.com:465`, with special characters URL-encoded) and `MAIL_FROM`.
+4. Apply. Later pushes to `main` deploy once CI passes.
+
+For a custom domain, also set `APP_URL` to it.
+
 ## Rules
 
 - Friendship is mutual, created by a single-use invite that expires after 7 days.
@@ -44,6 +57,8 @@ People get a single-use link by email that expires in 15 minutes. To send real e
 ## API
 
 All routes except `/health` and `/auth/email*` need `Authorization: Bearer <token>`.
+
+Paths are under `/api`.
 
 | Method | Path | Body or query |
 | --- | --- | --- |
@@ -69,4 +84,4 @@ Add an entry to `INTERACTION_TYPES` in `packages/shared/src/interactions.ts`. Se
 - Blocking and reporting
 - Rate limiting
 - Account deletion and data export
-- Hosting and deployment
+- Database backup and restore check, and error monitoring

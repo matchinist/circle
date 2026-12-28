@@ -8,6 +8,7 @@ import type { Mailer } from "../mailer.ts";
 
 const LINK_MINUTES = 15;
 const MAX_LIVE_LINKS = 3;
+const MAX_LIVE_LINKS_TOTAL = 200;
 
 const RequestBody = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
@@ -42,6 +43,8 @@ export const authRoutes = ({ sql, mailer, appUrl, rateLimitMax }: AuthOptions): 
       await tx`DELETE FROM login_tokens WHERE expires_at <= now()`;
       const [live] = await tx`SELECT count(*)::int AS n FROM login_tokens WHERE email = ${email}`;
       if (live!.n >= MAX_LIVE_LINKS) return false;
+      const [total] = await tx`SELECT count(*)::int AS n FROM login_tokens`;
+      if (total!.n >= MAX_LIVE_LINKS_TOTAL) throw new HttpError(429, "Too many sign-ins right now. Try again soon.");
       await tx`INSERT INTO login_tokens (token_hash, email, expires_at)
                VALUES (${tokenHash}, ${email}, now() + make_interval(mins => ${LINK_MINUTES}))`;
       return true;
