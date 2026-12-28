@@ -30,7 +30,7 @@ function Home() {
   const [friends, setFriends] = useState<User[]>([]);
   const [tab, setTab] = useState<"feed" | "friends">("feed");
   const [invite, setInvite] = useState(() => sessionStorage.getItem(INVITE_KEY));
-  const [inviter, setInviter] = useState("");
+  const [inviter, setInviter] = useState<{ inviterId: string; inviterName: string }>();
   const [notice, setNotice] = useState("");
   const [version, setVersion] = useState(0);
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
@@ -47,8 +47,8 @@ function Home() {
   // Name the inviter, so nobody accepts a stranger by mistake.
   useEffect(() => {
     if (!invite) return;
-    api<{ inviterName: string }>("GET", `/invites/${invite}`)
-      .then((found) => setInviter(found.inviterName))
+    api<{ inviterId: string; inviterName: string }>("GET", `/invites/${invite}`)
+      .then(setInviter)
       .catch((error: Error) => {
         setNotice(error.message);
         closeInvite();
@@ -58,6 +58,18 @@ function Home() {
   function closeInvite() {
     sessionStorage.removeItem(INVITE_KEY);
     setInvite(null);
+  }
+
+  async function blockInviter() {
+    if (!confirm(`Block ${inviter!.inviterName}?`)) return;
+    try {
+      await api("POST", "/blocks", { userId: inviter!.inviterId });
+      setNotice(`${inviter!.inviterName} is blocked.`);
+      refresh();
+    } catch (error) {
+      setNotice((error as Error).message);
+    }
+    closeInvite();
   }
 
   async function acceptInvite() {
@@ -94,10 +106,13 @@ function Home() {
 
       {invite && inviter && (
         <section className="card">
-          <p>{inviter} invited you to be close friends.</p>
+          <p>{inviter.inviterName} invited you to be close friends.</p>
           <button onClick={acceptInvite}>Accept invite</button>{" "}
           <button className="link" onClick={closeInvite}>
             Ignore
+          </button>
+          <button className="link" onClick={blockInviter}>
+            Block
           </button>
         </section>
       )}

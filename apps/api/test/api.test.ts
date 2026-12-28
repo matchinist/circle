@@ -196,7 +196,7 @@ describe("email sign-in", () => {
     const { token: invite } = (await ann.call("POST", "/invites")).json();
     expect(await requestLink(email, invite)).toMatch(new RegExp(`\\.${invite}$`));
     const bob = await signUp("bob");
-    expect((await bob.call("GET", `/invites/${invite}`)).json()).toEqual({ inviterName: "ann" });
+    expect((await bob.call("GET", `/invites/${invite}`)).json()).toEqual({ inviterId: ann.id, inviterName: "ann" });
     expect((await bob.call("POST", "/auth/sign-out")).statusCode).toBe(204);
     expect((await bob.call("GET", "/me")).statusCode).toBe(401);
   });
@@ -214,5 +214,57 @@ describe("serving the web app", () => {
     expect((await site.inject("/api/nope")).statusCode).toBe(404);
     expect((await site.inject("/api/feed")).statusCode).toBe(401);
     await site.close();
+  });
+});
+
+describe("blocking", () => {
+  it("ends the friendship, hides the exchanges and refuses invites in both directions", async () => {
+    const { ann, bob, cat } = await trio();
+    await praise(ann, bob);
+    expect((await ann.call("POST", "/blocks", { userId: bob.id })).statusCode).toBe(204);
+
+    for (const user of [ann, bob, cat]) expect(await feedIds(user)).toEqual([]);
+    expect((await praise(bob, ann)).statusCode).toBe(403);
+    expect((await befriend(ann, bob)).statusCode).toBe(404);
+    const { token } = (await bob.call("POST", "/invites")).json();
+    expect((await ann.call("GET", `/invites/${token}`)).statusCode).toBe(404);
+    expect((await ann.call("POST", `/invites/${token}/accept`)).statusCode).toBe(404);
+    expect((await ann.call("GET", "/blocks")).json().blocked).toEqual([{ id: bob.id, displayName: "bob" }]);
+    expect((await bob.call("GET", "/blocks")).json().blocked).toEqual([]);
+  });
+
+  it("can only be undone by the person who blocked", async () => {
+    const { ann, bob } = await trio();
+    await ann.call("POST", "/blocks", { userId: bob.id });
+    await bob.call("DELETE", `/blocks/${ann.id}`);
+    expect((await befriend(ann, bob)).statusCode).toBe(404);
+    await ann.call("DELETE", `/blocks/${bob.id}`);
+    expect((await befriend(ann, bob)).statusCode).toBe(200);
+  });
+
+  it("rejects blocking yourself or nobody", async () => {
+    const ann = await signUp("ann");
+    expect((await ann.call("POST", "/blocks", { userId: ann.id.toUpperCase() })).statusCode).toBe(400);
+    const nobody = "00000000-0000-4000-8000-000000000000";
+    expect((await ann.call("POST", "/blocks", { userId: nobody })).statusCode).toBe(404);
+  });
+});
+
+describe("account deletion", () => {
+  it("removes the account and everything tied to it, and nothing else", async () => {
+    const { ann, bob, cat } = await trio();
+    await praise(ann, bob);
+    await praise(cat, ann);
+    const kept = (await praise(bob, cat)).json().id;
+    await ann.call("POST", "/invites");
+    await requestLink("ann@example.com");
+
+    expect((await ann.call("DELETE", "/me")).statusCode).toBe(204);
+    expect((await ann.call("GET", "/me")).statusCode).toBe(401);
+    expect(await feedIds(bob)).toEqual([kept]);
+    expect((await bob.call("GET", "/friends")).json().friends).toHaveLength(1);
+    expect(await sql`SELECT 1 FROM users WHERE email = 'ann@example.com'`).toHaveLength(0);
+    expect(await sql`SELECT 1 FROM login_tokens`).toHaveLength(0);
+    expect(await sql`SELECT 1 FROM invites WHERE inviter_id = ${ann.id}`).toHaveLength(0);
   });
 });

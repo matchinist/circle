@@ -28,6 +28,47 @@ export const friendRoutes = (sql: Sql): FastifyPluginAsync => async (app) => {
     return reply.status(204).send();
   });
 
+  app.get("/blocks", async (request) => ({
+    blocked: await sql`
+      SELECT u.id, u.display_name AS "displayName"
+      FROM blocks b JOIN users u ON u.id = b.blocked_id
+      WHERE b.blocker_id = ${request.userId}
+      ORDER BY u.display_name, u.id`,
+  }));
+
+  app.post("/blocks", async (request, reply) => {
+    const { userId } = z.object({ userId: z.uuid().toLowerCase() }).parse(request.body);
+    if (userId === request.userId) throw new HttpError(400, "You cannot block yourself");
+    await sql.begin(async (tx) => {
+      // The same locks, in the same order, as the friendship trigger.
+      const users = await tx`
+        SELECT id FROM users WHERE id IN (${userId}, ${request.userId}) ORDER BY id FOR NO KEY UPDATE`;
+      if (users.length !== 2) throw new HttpError(404, "Not found");
+      await tx`INSERT INTO blocks (blocker_id, blocked_id) VALUES (${request.userId}, ${userId})
+               ON CONFLICT DO NOTHING`;
+      await tx`DELETE FROM friendships
+               WHERE user_a = LEAST(${userId}::uuid, ${request.userId}::uuid)
+                 AND user_b = GREATEST(${userId}::uuid, ${request.userId}::uuid)`;
+    });
+    return reply.status(204).send();
+  });
+
+  app.delete("/blocks/:id", async (request, reply) => {
+    const { id } = z.object({ id: z.uuid() }).parse(request.params);
+    await sql`DELETE FROM blocks WHERE blocker_id = ${request.userId} AND blocked_id = ${id}`;
+    return reply.status(204).send();
+  });
+
+  // Everything that belongs to the account goes with it, through ON DELETE CASCADE.
+  app.delete("/me", async (request, reply) => {
+    await sql.begin(async (tx) => {
+      // Sign-in links are keyed by email, not by user.
+      await tx`DELETE FROM login_tokens WHERE email = (SELECT email FROM users WHERE id = ${request.userId})`;
+      await tx`DELETE FROM users WHERE id = ${request.userId}`;
+    });
+    return reply.status(204).send();
+  });
+
   app.post("/invites", async (request, reply) => {
     const token = newToken();
     const [invite] = await sql`
@@ -40,9 +81,12 @@ export const friendRoutes = (sql: Sql): FastifyPluginAsync => async (app) => {
   app.get("/invites/:token", async (request) => {
     const { token } = z.object({ token: z.string().max(100) }).parse(request.params);
     const [invite] = await sql`
-      SELECT u.display_name AS "inviterName" FROM invites i JOIN users u ON u.id = i.inviter_id
+      SELECT u.id AS "inviterId", u.display_name AS "inviterName" FROM invites i JOIN users u ON u.id = i.inviter_id
       WHERE i.token_hash = ${hashToken(token)} AND i.accepted_at IS NULL AND i.expires_at > now()
-        AND i.inviter_id <> ${request.userId}`;
+        AND i.inviter_id <> ${request.userId}
+        AND NOT EXISTS (SELECT 1 FROM blocks b
+                        WHERE (b.blocker_id = i.inviter_id AND b.blocked_id = ${request.userId})
+                           OR (b.blocker_id = ${request.userId} AND b.blocked_id = i.inviter_id))`;
     if (!invite) throw new HttpError(404, "Invite is invalid, expired or already used");
     return invite;
   });
@@ -69,7 +113,10 @@ export const friendRoutes = (sql: Sql): FastifyPluginAsync => async (app) => {
         return { friendId: invite.inviter_id };
       });
     } catch (error) {
-      if ((error as { constraint_name?: string }).constraint_name === "friend_limit") {
+      const { constraint_name } = error as { constraint_name?: string };
+      // Same answer as a dead invite, so nobody learns that they were blocked.
+      if (constraint_name === "friend_blocked") throw new HttpError(404, "Invite is invalid, expired or already used");
+      if (constraint_name === "friend_limit") {
         throw new HttpError(409, `One of you already has ${MAX_FRIENDS} friends`);
       }
       throw error;

@@ -53,6 +53,8 @@ For a custom domain, also set `APP_URL` to it.
 - Interactions go from one friend to another.
 - You see an interaction if its two people are still friends, and each is you or your friend (`apps/api/src/feed.ts`).
 - Either side of an interaction can delete it.
+- Blocking ends the friendship and stops either person accepting the other's invites. The blocked person is not told. Old exchanges stay hidden unless the two become friends again.
+- Deleting an account removes its interactions, friendships, invites and blocks. Copies in database backups last until the host expires them.
 
 ## API
 
@@ -74,6 +76,10 @@ Paths are under `/api`.
 | POST | `/interactions` | `{ type, recipientId, payload, parentId? }` |
 | DELETE | `/interactions/:id` | |
 | GET | `/feed` | `?limit=&cursor=` |
+| GET | `/blocks` | |
+| POST | `/blocks` | `{ userId }` |
+| DELETE | `/blocks/:id` | |
+| DELETE | `/me` | |
 
 ## Adding an action type
 
@@ -81,7 +87,7 @@ Add an entry to `INTERACTION_TYPES` in `packages/shared/src/interactions.ts`. Se
 
 ## Before launch
 
-- Blocking and reporting
+- Reporting abusive content
 - Rate limiting
-- Account deletion and data export
+- Data export
 - Database backup and restore check, and error monitoring
