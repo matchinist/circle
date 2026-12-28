@@ -1,21 +1,96 @@
+import rateLimit from "@fastify/rate-limit";
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
-import { createSession } from "../auth.ts";
+import { createSession, hashToken, newToken } from "../auth.ts";
 import type { Sql } from "../db.ts";
+import { HttpError } from "../errors.ts";
+import type { Mailer } from "../mailer.ts";
 
-const Body = z.object({
-  handle: z.string().regex(/^[a-z0-9_]{3,30}$/),
+const LINK_MINUTES = 15;
+const MAX_LIVE_LINKS = 3;
+
+const RequestBody = z.object({
+  email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
+  invite: z.string().regex(/^[\w-]{1,100}$/).optional(),
+});
+const TokenBody = z.object({
+  token: z.string().max(100),
   displayName: z.string().trim().min(1).max(60).optional(),
 });
 
-/** Placeholder sign-in for local development. Replace with a real provider before launch. */
-export const authRoutes = (sql: Sql): FastifyPluginAsync => async (app) => {
-  app.post("/auth/dev-login", async (request) => {
-    const { handle, displayName } = Body.parse(request.body);
-    const [user] = await sql`
-      INSERT INTO users (handle, display_name) VALUES (${handle}, ${displayName ?? handle})
-      ON CONFLICT (handle) DO UPDATE SET handle = EXCLUDED.handle
-      RETURNING id, handle, display_name AS "displayName"`;
-    return { user, token: await createSession(sql, user!.id) };
+const expired = () => new HttpError(404, "This sign-in link has expired or was already used");
+
+export interface AuthOptions {
+  sql: Sql;
+  mailer: Mailer;
+  appUrl: string;
+  /** Requests per minute from one address to each sign-in route. */
+  rateLimitMax: number;
+}
+
+export const authRoutes = ({ sql, mailer, appUrl, rateLimitMax }: AuthOptions): FastifyPluginAsync => async (app) => {
+  await app.register(rateLimit, { max: rateLimitMax, timeWindow: "1 minute" });
+
+  // Answers the same way for new and existing addresses, so it does not reveal who has an account.
+  app.post("/auth/email", async (request, reply) => {
+    const { email, invite } = RequestBody.parse(request.body);
+    const token = newToken();
+    const tokenHash = hashToken(token);
+
+    const issued = await sql.begin(async (tx) => {
+      await tx`SELECT pg_advisory_xact_lock(hashtext(${email}))`;
+      await tx`DELETE FROM login_tokens WHERE expires_at <= now()`;
+      const [live] = await tx`SELECT count(*)::int AS n FROM login_tokens WHERE email = ${email}`;
+      if (live!.n >= MAX_LIVE_LINKS) return false;
+      await tx`INSERT INTO login_tokens (token_hash, email, expires_at)
+               VALUES (${tokenHash}, ${email}, now() + make_interval(mins => ${LINK_MINUTES}))`;
+      return true;
+    });
+
+    if (issued) {
+      // The token goes after "#", which browsers never send to a web server or its logs.
+      const link = new URL(`/signin#${token}${invite ? `.${invite}` : ""}`, appUrl).href;
+      try {
+        await mailer({
+          to: email,
+          subject: "Your Circle sign-in link",
+          text: `Sign in to Circle:\n\n${link}\n\nThe link works once and expires in ${LINK_MINUTES} minutes. If you did not ask for it, ignore this email.`,
+        });
+      } catch (error) {
+        await sql`DELETE FROM login_tokens WHERE token_hash = ${tokenHash}`;
+        throw error;
+      }
+    }
+    return reply.status(202).send({ ok: true });
+  });
+
+  // Lets the web app show whose link this is before using it up. Email scanners that open links change nothing.
+  app.post("/auth/email/check", async (request) => {
+    const { token } = TokenBody.parse(request.body);
+    const [row] = await sql`
+      SELECT t.email, u.id IS NULL AS "isNew"
+      FROM login_tokens t LEFT JOIN users u ON u.email = t.email
+      WHERE t.token_hash = ${hashToken(token)} AND t.expires_at > now()`;
+    if (!row) throw expired();
+    return row;
+  });
+
+  app.post("/auth/email/verify", async (request) => {
+    const { token, displayName } = TokenBody.parse(request.body);
+    return sql.begin(async (tx) => {
+      const [used] = await tx`
+        DELETE FROM login_tokens WHERE token_hash = ${hashToken(token)} AND expires_at > now() RETURNING email`;
+      if (!used) throw expired();
+      let [user] = await tx`SELECT id FROM users WHERE email = ${used.email}`;
+      if (!user) {
+        // Throwing rolls back the delete, so the link still works once a name is given.
+        if (!displayName) throw new HttpError(400, "Choose a name");
+        [user] = await tx`
+          INSERT INTO users (email, display_name) VALUES (${used.email}, ${displayName})
+          ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email
+          RETURNING id`;
+      }
+      return { token: await createSession(tx as unknown as Sql, user!.id) };
+    });
   });
 };

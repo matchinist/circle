@@ -2,6 +2,7 @@ import { MAX_FRIENDS } from "@circle/shared";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.ts";
 import { connect } from "../src/db.ts";
+import type { Mail } from "../src/mailer.ts";
 import { migrate } from "../src/migrations.ts";
 
 const url = process.env.TEST_DATABASE_URL ?? "postgres://circle:circle@localhost:5432/circle_test";
@@ -9,23 +10,36 @@ const url = process.env.TEST_DATABASE_URL ?? "postgres://circle:circle@localhost
 if (!new URL(url).pathname.endsWith("_test")) throw new Error("Test database name must end in _test");
 
 const sql = connect(url);
-const app = buildApp({ sql, devAuth: true });
+const outbox: Mail[] = [];
+const mailer = async (mail: Mail) => void outbox.push(mail);
+const appUrl = "http://circle.test";
+const app = buildApp({ sql, mailer, appUrl, authRateLimit: 1000 });
 
 beforeAll(() => migrate(sql));
 beforeEach(async () => {
-  await sql`TRUNCATE users CASCADE`;
+  await sql`TRUNCATE users, login_tokens CASCADE`;
+  outbox.length = 0;
 });
 afterAll(async () => {
   await app.close();
   await sql.end();
 });
 
-async function signUp(handle: string) {
-  const res = await app.inject({ method: "POST", url: "/auth/dev-login", payload: { handle } });
-  const { user, token } = res.json();
+const post = (url: string, payload: object) => app.inject({ method: "POST", url, payload });
+
+/** Asks for a sign-in link and returns the part after "#". */
+async function requestLink(email: string, invite?: string) {
+  await post("/auth/email", { email, invite });
+  return outbox.at(-1)!.text.match(/\/signin#(\S+)/)![1]!;
+}
+
+async function signUp(name: string) {
+  const link = await requestLink(`${name}@example.com`);
+  const { token } = (await post("/auth/email/verify", { token: link, displayName: name })).json();
   const call = (method: "GET" | "POST" | "DELETE", path: string, payload?: object) =>
     app.inject({ method, url: path, payload, headers: { authorization: `Bearer ${token}` } });
-  return { id: user.id as string, call };
+  const { id } = (await call("GET", "/me")).json();
+  return { id: id as string, call };
 }
 type User = Awaited<ReturnType<typeof signUp>>;
 
@@ -134,5 +148,53 @@ describe("friends", () => {
     const statuses = (await Promise.all(late.map((user) => befriend(host, user)))).map((r) => r.statusCode);
     expect(statuses.sort()).toEqual([200, 409, 409]);
     expect((await host.call("GET", "/friends")).json().friends).toHaveLength(MAX_FRIENDS);
+  });
+});
+
+describe("email sign-in", () => {
+  const email = "eve@example.com";
+
+  it("asks a new person for a name, then signs in once per link", async () => {
+    const token = await requestLink(" Eve@Example.com ");
+    expect((await post("/auth/email/check", { token })).json()).toEqual({ email, isNew: true });
+    expect((await post("/auth/email/verify", { token })).statusCode).toBe(400);
+    expect((await post("/auth/email/verify", { token, displayName: "Eve" })).statusCode).toBe(200);
+    expect((await post("/auth/email/verify", { token, displayName: "Eve" })).statusCode).toBe(404);
+
+    const again = await requestLink(email);
+    expect((await post("/auth/email/verify", { token: again })).statusCode).toBe(200);
+    expect(await sql`SELECT 1 FROM users`).toHaveLength(1);
+  });
+
+  it("rejects expired links", async () => {
+    const token = await requestLink(email);
+    await sql`UPDATE login_tokens SET expires_at = now() - interval '1 second'`;
+    expect((await post("/auth/email/verify", { token, displayName: "Eve" })).statusCode).toBe(404);
+  });
+
+  it("sends at most three live links to one address, without saying so", async () => {
+    for (let n = 0; n < 5; n++) expect((await post("/auth/email", { email })).statusCode).toBe(202);
+    expect(outbox).toHaveLength(3);
+  });
+
+  it("limits requests from one address", async () => {
+    const limited = buildApp({ sql, mailer, appUrl, authRateLimit: 2 });
+    const statuses: number[] = [];
+    for (let n = 0; n < 3; n++) {
+      const res = await limited.inject({ method: "POST", url: "/auth/email", payload: { email: `${n}@example.com` } });
+      statuses.push(res.statusCode);
+    }
+    await limited.close();
+    expect(statuses).toEqual([202, 202, 429]);
+  });
+
+  it("carries an invite in the link and ends the session on sign-out", async () => {
+    const ann = await signUp("ann");
+    const { token: invite } = (await ann.call("POST", "/invites")).json();
+    expect(await requestLink(email, invite)).toMatch(new RegExp(`\\.${invite}$`));
+    const bob = await signUp("bob");
+    expect((await bob.call("GET", `/invites/${invite}`)).json()).toEqual({ inviterName: "ann" });
+    expect((await bob.call("POST", "/auth/sign-out")).statusCode).toBe(204);
+    expect((await bob.call("GET", "/me")).statusCode).toBe(401);
   });
 });

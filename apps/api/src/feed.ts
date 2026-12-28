@@ -16,6 +16,6 @@ export const visibleTo = (sql: Sql, viewerId: string) => sql`
 export const interactionColumns = (sql: Sql) => sql`
   i.id, i.type, i.payload, i.parent_id AS "parentId", i.created_at AS "createdAt",
   (SELECT p.payload->>'text' FROM interactions p WHERE p.id = i.parent_id) AS "parentText",
-  json_build_object('id', a.id, 'handle', a.handle, 'displayName', a.display_name) AS actor,
-  json_build_object('id', r.id, 'handle', r.handle, 'displayName', r.display_name) AS recipient
+  json_build_object('id', a.id, 'displayName', a.display_name) AS actor,
+  json_build_object('id', r.id, 'displayName', r.display_name) AS recipient
 `;

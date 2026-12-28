@@ -14,7 +14,7 @@ pnpm migrate
 pnpm dev
 ```
 
-Open http://localhost:5173. To try it with two people, sign in as a second username in a private window and open an invite link there.
+Open http://localhost:5173. To try it with two people, sign in with a second email address in a private window, opened from an invite link. In development no email is sent: the sign-in link is printed in the `pnpm dev` output.
 
 Tests use a separate database:
 
@@ -29,6 +29,10 @@ pnpm test
 - `apps/web`: React web app (Vite). In development it forwards `/api` to the API
 - `packages/shared`: interaction types and their validation, shared with future clients
 
+## Sign-in
+
+People get a single-use link by email that expires in 15 minutes. To send real email, set `SMTP_URL`, `MAIL_FROM` and `APP_URL` (see `.env.example`). Each address can have 3 unused links at a time, and each visitor is limited to 10 requests a minute on each sign-in route. Behind a reverse proxy, set `TRUST_PROXY=true`.
+
 ## Rules
 
 - Friendship is mutual, created by a single-use invite that expires after 7 days.
@@ -39,13 +43,17 @@ pnpm test
 
 ## API
 
-All routes except `/health` and `/auth/dev-login` need `Authorization: Bearer <token>`.
+All routes except `/health` and `/auth/email*` need `Authorization: Bearer <token>`.
 
 | Method | Path | Body or query |
 | --- | --- | --- |
-| POST | `/auth/dev-login` | `{ handle, displayName? }` (only with `DEV_AUTH=true`) |
+| POST | `/auth/email` | `{ email, invite? }` |
+| POST | `/auth/email/check` | `{ token }` |
+| POST | `/auth/email/verify` | `{ token, displayName? }` (name required for new people) |
+| POST | `/auth/sign-out` | |
 | GET | `/me`, `/friends`, `/health` | |
 | POST | `/invites` | |
+| GET | `/invites/:token` | |
 | POST | `/invites/:token/accept` | |
 | DELETE | `/friends/:id` | |
 | POST | `/interactions` | `{ type, recipientId, payload, parentId? }` |
@@ -58,7 +66,6 @@ Add an entry to `INTERACTION_TYPES` in `packages/shared/src/interactions.ts`. Se
 
 ## Before launch
 
-- Real sign-in (dev login is a placeholder, and there is no other way to sign in yet)
 - Blocking and reporting
 - Rate limiting
 - Account deletion and data export

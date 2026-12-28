@@ -3,19 +3,26 @@ import { api, session, type User } from "./api.ts";
 import { Composer } from "./Composer.tsx";
 import { Feed } from "./Feed.tsx";
 import { Friends } from "./Friends.tsx";
-import { SignIn } from "./SignIn.tsx";
+import { ConfirmSignIn, SignIn } from "./SignIn.tsx";
 
 const INVITE_KEY = "circle.invite";
 
-// Keep an invite token across sign-in, and take it out of the address bar.
+// Take tokens out of the address bar, keeping an invite across sign-in.
+let signInToken: string | undefined;
 const invitePath = location.pathname.match(/^\/invite\/([\w-]+)$/);
 if (invitePath) {
   sessionStorage.setItem(INVITE_KEY, invitePath[1]!);
   history.replaceState(null, "", "/");
+} else if (location.pathname === "/signin") {
+  const [token, invite] = location.hash.slice(1).split(".");
+  signInToken = token || undefined;
+  if (invite) sessionStorage.setItem(INVITE_KEY, invite);
+  history.replaceState(null, "", "/");
 }
 
 export function App() {
-  return session.get() ? <Home /> : <SignIn />;
+  if (signInToken) return <ConfirmSignIn token={signInToken} />;
+  return session.get() ? <Home /> : <SignIn invite={sessionStorage.getItem(INVITE_KEY)} />;
 }
 
 function Home() {
@@ -23,6 +30,7 @@ function Home() {
   const [friends, setFriends] = useState<User[]>([]);
   const [tab, setTab] = useState<"feed" | "friends">("feed");
   const [invite, setInvite] = useState(() => sessionStorage.getItem(INVITE_KEY));
+  const [inviter, setInviter] = useState("");
   const [notice, setNotice] = useState("");
   const [version, setVersion] = useState(0);
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
@@ -35,6 +43,17 @@ function Home() {
       })
       .catch((error: Error) => setNotice(error.message));
   }, [version]);
+
+  // Name the inviter, so nobody accepts a stranger by mistake.
+  useEffect(() => {
+    if (!invite) return;
+    api<{ inviterName: string }>("GET", `/invites/${invite}`)
+      .then((found) => setInviter(found.inviterName))
+      .catch((error: Error) => {
+        setNotice(error.message);
+        closeInvite();
+      });
+  }, [invite]);
 
   function closeInvite() {
     sessionStorage.removeItem(INVITE_KEY);
@@ -62,7 +81,8 @@ function Home() {
           {me.displayName}{" "}
           <button
             className="link"
-            onClick={() => {
+            onClick={async () => {
+              await api("POST", "/auth/sign-out").catch(() => {});
               session.clear();
               location.reload();
             }}
@@ -72,9 +92,9 @@ function Home() {
         </span>
       </header>
 
-      {invite && (
+      {invite && inviter && (
         <section className="card">
-          <p>You have been invited to be close friends.</p>
+          <p>{inviter} invited you to be close friends.</p>
           <button onClick={acceptInvite}>Accept invite</button>{" "}
           <button className="link" onClick={closeInvite}>
             Ignore

@@ -7,14 +7,14 @@ import { HttpError } from "../errors.ts";
 
 export const friendRoutes = (sql: Sql): FastifyPluginAsync => async (app) => {
   app.get("/me", async (request) => {
-    const [user] = await sql`SELECT id, handle, display_name AS "displayName" FROM users WHERE id = ${request.userId}`;
+    const [user] = await sql`SELECT id, display_name AS "displayName" FROM users WHERE id = ${request.userId}`;
     return user;
   });
 
   app.get("/friends", async (request) => ({
     limit: MAX_FRIENDS,
     friends: await sql`
-      SELECT u.id, u.handle, u.display_name AS "displayName"
+      SELECT u.id, u.display_name AS "displayName"
       FROM friend_edges f JOIN users u ON u.id = f.friend_id
       WHERE f.user_id = ${request.userId}
       ORDER BY u.display_name, u.id`,
@@ -35,6 +35,16 @@ export const friendRoutes = (sql: Sql): FastifyPluginAsync => async (app) => {
       VALUES (${hashToken(token)}, ${request.userId}, now() + interval '7 days')
       RETURNING expires_at AS "expiresAt"`;
     return reply.status(201).send({ token, expiresAt: invite!.expiresAt });
+  });
+
+  app.get("/invites/:token", async (request) => {
+    const { token } = z.object({ token: z.string().max(100) }).parse(request.params);
+    const [invite] = await sql`
+      SELECT u.display_name AS "inviterName" FROM invites i JOIN users u ON u.id = i.inviter_id
+      WHERE i.token_hash = ${hashToken(token)} AND i.accepted_at IS NULL AND i.expires_at > now()
+        AND i.inviter_id <> ${request.userId}`;
+    if (!invite) throw new HttpError(404, "Invite is invalid, expired or already used");
+    return invite;
   });
 
   app.post("/invites/:token/accept", async (request) => {

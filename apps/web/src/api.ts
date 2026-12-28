@@ -2,7 +2,6 @@ import type { InteractionType } from "@circle/shared";
 
 export interface User {
   id: string;
-  handle: string;
   displayName: string;
 }
 
