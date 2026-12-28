@@ -20,9 +20,17 @@ fi
 CI=true pnpm install --frozen-lockfile
 pnpm build
 
+# Stop a copy that is already running, so this one can take the port.
+if pkill -f '^node --import tsx src/server.ts'; then
+  while pgrep -f '^node --import tsx src/server.ts' > /dev/null; do sleep 0.2; done
+fi
+
 cd apps/api
 # No real email: sign-in links are printed to the log.
-DEMO_PASSWORD="$DEMO_PASSWORD" APP_URL="$url" PORT="$port" MAIL_TO_CONSOLE=true WEB_DIR="$PWD/../web/dist" \
+# Listen on every address, so the port forwarder can reach the app however it connects.
+# "::" covers IPv4 and IPv6, but does not work where IPv6 is missing.
+if [ -s /proc/net/if_inet6 ]; then host="::"; else host="0.0.0.0"; fi
+DEMO_PASSWORD="$DEMO_PASSWORD" APP_URL="$url" PORT="$port" HOST="$host" MAIL_TO_CONSOLE=true WEB_DIR="$PWD/../web/dist" \
   nohup setsid node --import tsx src/server.ts > /tmp/circle.log 2>&1 &
 
 for _ in $(seq 60); do
