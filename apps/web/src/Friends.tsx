@@ -11,6 +11,7 @@ interface Props {
 
 export function Friends({ friends, isDemo, onChange }: Props) {
   const [link, setLink] = useState("");
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
 
   const [blocked, setBlocked] = useState<User[]>([]);
@@ -52,8 +53,18 @@ export function Friends({ friends, isDemo, onChange }: Props) {
     try {
       const { token } = await api<{ token: string }>("POST", "/invites");
       setLink(`${location.origin}/invite/${token}`);
+      setCopied(false);
     } catch (e) {
       setError((e as Error).message);
+    }
+  }
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+    } catch {
+      setError("Could not copy. Select the link and copy it yourself.");
     }
   }
 
@@ -67,16 +78,44 @@ export function Friends({ friends, isDemo, onChange }: Props) {
     <>
       <section className="card">
         <p>
-          {friends.length} of {MAX_FRIENDS} close friends
+          <strong>
+            {friends.length} of {MAX_FRIENDS} close friends
+          </strong>{" "}
+          <span className="muted">· {MAX_FRIENDS - friends.length} slots open</span>
         </p>
+
+        <ol className="slots">
+          {Array.from({ length: MAX_FRIENDS }, (_, i) => {
+            const friend = friends[i];
+            return (
+              <li key={friend?.id ?? i}>
+                {friend ? (
+                  <span title={friend.displayName}>
+                    <Avatar name={friend.displayName} />
+                    <span className="hidden">{friend.displayName}</span>
+                  </span>
+                ) : (
+                  <button className="slot" onClick={invite} disabled={isDemo} aria-label={`Invite a friend to slot ${i + 1}`}>
+                    +
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+
         <button onClick={invite} disabled={isDemo || friends.length >= MAX_FRIENDS}>
           Create invite link
         </button>
+        {isDemo && <p className="muted">The demo account cannot invite. Sign in with your email to invite friends.</p>}
         {link && (
-          <label>
-            Send this to one friend. It works once and expires in 7 days.
-            <input readOnly value={link} onFocus={(e) => e.target.select()} />
-          </label>
+          <>
+            <label>
+              Send this to one friend. It works once and expires in 7 days. They fill a slot when they accept.
+              <input readOnly value={link} onFocus={(e) => e.target.select()} />
+            </label>
+            <button onClick={copy}>{copied ? "Copied" : "Copy link"}</button>
+          </>
         )}
         {error && <p role="alert">{error}</p>}
       </section>
