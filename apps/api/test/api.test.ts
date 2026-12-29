@@ -7,6 +7,7 @@ import { buildApp } from "../src/app.ts";
 import { connect } from "../src/db.ts";
 import type { Mail } from "../src/mailer.ts";
 import { resetDemo } from "../src/demo.ts";
+import { createPasswordAccount } from "../src/accounts.ts";
 import { migrate } from "../src/migrations.ts";
 
 const url = process.env.TEST_DATABASE_URL ?? "postgres://circle:circle@localhost:5432/circle_test";
@@ -278,7 +279,6 @@ describe("demo account", () => {
 
   it("is off unless a password is configured", async () => {
     expect((await post("/auth/demo", { username: "demo", password: demoPassword })).statusCode).toBe(404);
-    expect((await app.inject("/api/auth/options")).json()).toEqual({ demo: false });
   });
 
   it("opens a filled feed that cannot reach real accounts", async () => {
@@ -301,5 +301,29 @@ describe("demo account", () => {
 
     await resetDemo(sql, false);
     expect(await sql`SELECT 1 FROM users`).toHaveLength(1);
+  });
+});
+
+describe("password accounts", () => {
+  const login = (username: string, password: string) => post("/auth/password", { username, password });
+
+  it("signs in with the generated password, and resetting replaces it", async () => {
+    const first = await createPasswordAccount(sql, { email: "Cat@Example.com", username: "Cat" });
+    expect((await login("cat", "wrong")).statusCode).toBe(403);
+    expect((await login("nobody", first.password)).statusCode).toBe(403);
+    const { token } = (await login("CAT", first.password)).json();
+    const me = () => app.inject({ url: "/api/me", headers: { authorization: `Bearer ${token}` } });
+    expect((await me()).json().displayName).toBe("Cat");
+
+    const second = await createPasswordAccount(sql, { email: "cat@example.com", username: "Cat" });
+    expect((await me()).statusCode).toBe(401);
+    expect((await login("cat", first.password)).statusCode).toBe(403);
+    expect((await login("cat", second.password)).statusCode).toBe(200);
+    expect(await sql`SELECT 1 FROM users`).toHaveLength(1);
+  });
+
+  it("refuses the reserved demo names", async () => {
+    await expect(createPasswordAccount(sql, { email: "a@example.com", username: "demo" })).rejects.toThrow();
+    await expect(createPasswordAccount(sql, { email: "demo@demo.invalid", username: "abc" })).rejects.toThrow();
   });
 });

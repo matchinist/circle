@@ -7,14 +7,6 @@ export function SignIn({ invite }: { invite: string | null }) {
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
 
-  const [demo, setDemo] = useState(false);
-
-  useEffect(() => {
-    api<{ demo: boolean }>("GET", "/auth/options")
-      .then((options) => setDemo(options.demo))
-      .catch(() => {});
-  }, []);
-
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError("");
@@ -46,7 +38,7 @@ export function SignIn({ invite }: { invite: string | null }) {
           {error && <p role="alert">{error}</p>}
         </form>
       )}
-      {demo && <DemoSignIn />}
+      <PasswordSignIn />
     </main>
   );
 }
@@ -61,15 +53,18 @@ function Brand() {
   );
 }
 
-function DemoSignIn() {
+function PasswordSignIn() {
   const [error, setError] = useState("");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     try {
-      const { token } = await api<{ token: string }>("POST", "/auth/demo", {
-        username: data.get("username"),
+      const username = String(data.get("username")).trim();
+      // The shared demo account has its own route.
+      const path = username.toLowerCase() === "demo" ? "/auth/demo" : "/auth/password";
+      const { token } = await api<{ token: string }>("POST", path, {
+        username,
         password: data.get("password"),
       });
       session.set(token);
@@ -81,7 +76,7 @@ function DemoSignIn() {
 
   return (
     <form className="card" onSubmit={submit}>
-      <h2>Try the demo</h2>
+      <h2>Or use a password</h2>
       <label>
         Username
         <input name="username" autoComplete="username" required />
@@ -90,7 +85,7 @@ function DemoSignIn() {
         Password
         <input name="password" type="password" autoComplete="current-password" required />
       </label>
-      <button>Sign in to the demo</button>
+      <button>Sign in</button>
       {error && <p role="alert">{error}</p>}
     </form>
   );

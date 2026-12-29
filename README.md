@@ -52,6 +52,16 @@ The `Dockerfile` builds one container that serves the web app and the API, and a
 
 For a custom domain, also set `APP_URL` to it.
 
+## Password accounts
+
+The owner can create an account that signs in with a username and password, which helps where no email is sent:
+
+```bash
+pnpm create-account --email someone@example.com --username Someone
+```
+
+It prints a random password once. Running it again for the same email resets the password. There is no public sign-up with passwords.
+
 ## Demo account
 
 Set `DEMO_PASSWORD` (at least 12 characters) and restart. The login page then offers a demo sign-in with username `demo` and that password. It shows made-up friends and posts, which are recreated on every restart. The demo account cannot create or accept invites, so it never connects with real people. Unset the variable and restart to remove it.

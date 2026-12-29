@@ -6,6 +6,7 @@ import type { Sql } from "../db.ts";
 import { DEMO_EMAIL, DEMO_USERNAME, passwordMatches } from "../demo.ts";
 import { HttpError } from "../errors.ts";
 import type { Mailer } from "../mailer.ts";
+import { hashPassword, verifyPassword } from "../password.ts";
 
 const LINK_MINUTES = 15;
 const MAX_LIVE_LINKS = 3;
@@ -35,7 +36,19 @@ export interface AuthOptions {
 export const authRoutes = ({ sql, mailer, appUrl, rateLimitMax, demoPassword }: AuthOptions): FastifyPluginAsync => async (app) => {
   await app.register(rateLimit, { max: rateLimitMax, timeWindow: "1 minute" });
 
-  app.get("/auth/options", async () => ({ demo: Boolean(demoPassword) }));
+  // Checked for unknown usernames too, so response time does not reveal which ones exist.
+  const noSuchUser = await hashPassword(newToken());
+
+  app.post("/auth/password", async (request) => {
+    const { username, password } = z
+      .object({ username: z.string().max(100), password: z.string().max(200) })
+      .parse(request.body);
+    const [user] = await sql`
+      SELECT id, password_hash FROM users WHERE username = ${username.trim().toLowerCase()}`;
+    const ok = await verifyPassword(password, user?.password_hash ?? noSuchUser);
+    if (!user || !ok) throw new HttpError(403, "Wrong username or password");
+    return { token: await createSession(sql, user.id) };
+  });
 
   app.post("/auth/demo", async (request) => {
     const { username, password } = z

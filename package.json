@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "pnpm -r --parallel dev",
     "build": "pnpm -r build",
+    "create-account": "pnpm --filter @circle/api create-account",
     "migrate": "pnpm --filter @circle/api migrate",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test"
