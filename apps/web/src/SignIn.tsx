@@ -24,7 +24,7 @@ export function SignIn({ invite }: { invite: string | null }) {
       {sent ? (
         <section className="card">
           <p>Check {email} for your sign-in link. It works for 15 minutes.</p>
-          <button className="link" onClick={() => setSent(false)}>
+          <button className="text" onClick={() => setSent(false)}>
             Use a different address
           </button>
         </section>
@@ -34,7 +34,7 @@ export function SignIn({ invite }: { invite: string | null }) {
             Email
             <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
           </label>
-          <button>Email me a sign-in link</button>
+          <button className="primary wide">Email me a sign-in link</button>
           {error && <p role="alert">{error}</p>}
         </form>
       )}
@@ -85,7 +85,7 @@ function PasswordSignIn() {
         Password
         <input name="password" type="password" autoComplete="current-password" required />
       </label>
-      <button>Sign in</button>
+      <button className="primary wide">Sign in</button>
       {error && <p role="alert">{error}</p>}
     </form>
   );
@@ -129,7 +129,7 @@ export function ConfirmSignIn({ token }: { token: string }) {
               <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required />
             </label>
           )}
-          <button>Sign in</button>
+          <button className="primary wide">Sign in</button>
         </form>
       )}
       {error && (

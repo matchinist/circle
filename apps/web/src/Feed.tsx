@@ -1,114 +1,49 @@
 import { useEffect, useState } from "react";
-import { api, type Interaction, type User } from "./api.ts";
-import { Avatar } from "./brand.tsx";
-import { InteractionForm } from "./Composer.tsx";
-import { TYPE_UI } from "./types.ts";
+import { api, type Post, type User } from "./api.ts";
+import { PostCard } from "./PostCard.tsx";
 
 interface Page {
-  items: Interaction[];
+  items: Post[];
   nextCursor: string | null;
 }
 
-export function Feed({ me, version, onChange }: { me: User; version: number; onChange: () => void }) {
+export function Feed({ me, version, focus, onChange }: { me: User; version: number; focus?: string; onChange: () => void }) {
   const [page, setPage] = useState<Page>();
+  const [size, setSize] = useState(20);
+  const [pinned, setPinned] = useState<Post>();
   const [error, setError] = useState("");
 
   useEffect(() => {
     let stale = false;
-    api<Page>("GET", "/feed")
-      .then((first) => !stale && setPage(first))
+    api<Page>("GET", `/feed?limit=${size}`)
+      .then((next) => !stale && setPage(next))
       .catch((e: Error) => !stale && setError(e.message));
     return () => {
       stale = true;
     };
-  }, [version]);
+  }, [version, size]);
 
-  async function loadMore() {
-    try {
-      const next = await api<Page>("GET", `/feed?cursor=${page!.nextCursor}`);
-      setPage({ items: [...page!.items, ...next.items], nextCursor: next.nextCursor });
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }
+  // A post opened from an alert is shown first, even if it is far down the feed.
+  useEffect(() => {
+    setPinned(undefined);
+    if (focus) api<Post>("GET", `/posts/${focus}`).then(setPinned).catch((e: Error) => setError(e.message));
+  }, [focus, version]);
 
-  if (error) return <p role="alert">{error}</p>;
-  if (!page) return <p>Loading…</p>;
-  if (!page.items.length) return <p className="muted">Nothing here yet.</p>;
+  if (!page) return <p className="empty">{error || "Loading…"}</p>;
+  const items = pinned ? [pinned, ...page.items.filter((p) => p.id !== pinned.id)] : page.items;
 
   return (
     <>
-      {page.items.map((item) => (
-        <Item key={item.id} item={item} me={me} onChange={onChange} />
+      {error && <p role="alert">{error}</p>}
+      {!items.length && <p className="empty">Nothing yet. Tap the plus to start something with a friend.</p>}
+      {items.map((post) => (
+        <PostCard key={`${post.id}:${post.id === focus}`} post={post} me={me} focused={post.id === focus} onChange={onChange} />
       ))}
-      {page.nextCursor && <button onClick={loadMore}>Load more</button>}
+      {page.nextCursor && size < 50 && (
+        <button className="text" onClick={() => setSize(50)}>
+          Show more
+        </button>
+      )}
     </>
-  );
-}
-
-function Item({ item, me, onChange }: { item: Interaction; me: User; onChange: () => void }) {
-  const [replying, setReplying] = useState(false);
-  const name = (user: User) => (user.id === me.id ? "you" : user.displayName);
-  const mine = item.actor.id === me.id || item.recipient.id === me.id;
-  const { category, title, artist, year, url, text, note, happenedOn } = item.payload;
-
-  async function remove() {
-    if (!confirm("Delete this for everyone?")) return;
-    await api("DELETE", `/interactions/${item.id}`).catch((e: Error) => alert(e.message));
-    onChange();
-  }
-
-  return (
-    <article className="card">
-      <div className="who">
-        <Avatar name={item.actor.displayName} />
-        <p>
-          <strong className="name">{name(item.actor)}</strong> {TYPE_UI[item.type].verb}{" "}
-          <strong>{name(item.recipient)}</strong>
-          {category && ` for ${category}`}
-        </p>
-        <span className="tag">{TYPE_UI[item.type].label}</span>
-      </div>
-      {item.parentText && <blockquote>{item.parentText}</blockquote>}
-      {title && (
-        <p>
-          {title}
-          {artist && ` by ${artist}`}
-          {year && ` (${year})`}
-        </p>
-      )}
-      {text && <p className="body">{text}</p>}
-      {note && <p className="body">{note}</p>}
-      {url && (
-        <a href={String(url)} target="_blank" rel="noreferrer">
-          Open link
-        </a>
-      )}
-      <p className="muted">
-        {new Date(item.createdAt).toLocaleString()}
-        {happenedOn && ` · happened on ${happenedOn}`}
-        {mine && (
-          <button className="link" onClick={remove}>
-            Delete
-          </button>
-        )}
-        {item.type === "question" && item.recipient.id === me.id && (
-          <button className="link" onClick={() => setReplying(!replying)}>
-            Answer
-          </button>
-        )}
-      </p>
-      {replying && (
-        <InteractionForm
-          type="answer"
-          recipientId={item.actor.id}
-          parentId={item.id}
-          onSent={() => {
-            setReplying(false);
-            onChange();
-          }}
-        />
-      )}
-    </article>
   );
 }

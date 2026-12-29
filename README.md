@@ -1,6 +1,6 @@
 # Circle (working name)
 
-A small social app for close friends: up to 30 friends each, who praise, recommend, ask, and share memories.
+A small social app for close friends: up to 30 friends each, who ask, suggest and praise, and answer each other.
 
 ## Try it on GitHub (Codespaces)
 
@@ -66,44 +66,48 @@ It prints a random password once. Running it again for the same email resets the
 
 Set `DEMO_PASSWORD` (at least 12 characters) and restart. The login page then offers a demo sign-in with username `demo` and that password. It shows made-up friends and posts, which are recreated on every restart. The demo account cannot create or accept invites, so it never connects with real people. Unset the variable and restart to remove it.
 
+## What people can do
+
+The plus button starts a post: pick a kind, mention friends, write it.
+
+| Kind | Mentioned friends can |
+| --- | --- |
+| A or B | vote |
+| Ask anything | answer in text |
+| Ranking (2 to 6 items) | order the items; results are combined |
+| Movie, music, place (optional IMDb, Spotify or Google Maps link) | rate 1 to 5 stars |
+| +1 a skill | see it counted on their profile (one per person per skill) |
+
+Mentioned friends and the author can also comment. In-app alerts cover mentions, first responses and comments, and are checked every 10 seconds while the page is open. There are no email or push alerts.
+
 ## Rules
 
-- Friendship is mutual, created by a single-use invite that expires after 7 days.
-- At most 30 friends per person, enforced by a database trigger.
-- Interactions go from one friend to another.
-- You see an interaction if its two people are still friends, and each is you or your friend (`apps/api/src/feed.ts`).
-- Either side of an interaction can delete it.
-- Blocking ends the friendship and stops either person accepting the other's invites. The blocked person is not told. Old exchanges stay hidden unless the two become friends again.
-- Deleting an account removes its interactions, friendships, invites and blocks. Copies in database backups last until the host expires them.
+- Friendship is mutual, created by a single-use invite that expires after 7 days. At most 30 friends per person, enforced in the database.
+- You see a post if you wrote it, are mentioned in it, or are friends with the author and everyone mentioned (`apps/api/src/visibility.ts`).
+- You only read votes, answers and comments from the author and your own friends.
+- The author can delete a post. A mentioned friend can remove their own mention.
+- Blocking ends the friendship and stops either person accepting the other's invites. The blocked person is not told.
+- Deleting an account removes its posts, replies, friendships, invites and blocks. Copies in database backups last until the host expires them.
 
 ## API
 
-All routes except `/health` and `/auth/email*` need `Authorization: Bearer <token>`.
-
-Paths are under `/api`.
+Paths are under `/api`. All but `/health` and `/auth/*` sign-in routes need `Authorization: Bearer <token>`.
 
 | Method | Path | Body or query |
 | --- | --- | --- |
-| POST | `/auth/email` | `{ email, invite? }` |
-| POST | `/auth/email/check` | `{ token }` |
-| POST | `/auth/email/verify` | `{ token, displayName? }` (name required for new people) |
-| POST | `/auth/sign-out` | |
-| GET | `/me`, `/friends`, `/health` | |
-| POST | `/invites` | |
-| GET | `/invites/:token` | |
-| POST | `/invites/:token/accept` | |
-| DELETE | `/friends/:id` | |
-| POST | `/interactions` | `{ type, recipientId, payload, parentId? }` |
-| DELETE | `/interactions/:id` | |
+| POST | `/auth/email`, `/auth/email/check`, `/auth/email/verify` | email sign-in links |
+| POST | `/auth/password`, `/auth/demo` | `{ username, password }` |
+| GET | `/me`, `/friends`, `/blocks`, `/notifications` | |
+| POST | `/invites`, `/invites/:token/accept`, `/blocks`, `/notifications/read` | |
 | GET | `/feed` | `?limit=&cursor=` |
-| GET | `/blocks` | |
-| POST | `/blocks` | `{ userId }` |
-| DELETE | `/blocks/:id` | |
-| DELETE | `/me` | |
+| POST | `/posts` | `{ type, mentionIds, payload }` |
+| GET, DELETE | `/posts/:id` | |
+| PUT | `/posts/:id/response` | `{ payload }` |
+| POST | `/posts/:id/comments` | `{ body }` |
 
-## Adding an action type
+## Adding a kind of post
 
-Add an entry to `INTERACTION_TYPES` in `packages/shared/src/interactions.ts`. Set `replyTo` if it is a reply. Then describe its form in `apps/web/src/types.ts` (the type check fails until you do).
+Add an entry to `POST_TYPES` in `packages/shared/src/posts.ts`, then its hint in `apps/web/src/Create.tsx` and how it looks in `PostCard.tsx`. No database migration is needed.
 
 ## Before launch
 

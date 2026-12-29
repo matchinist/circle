@@ -15,15 +15,46 @@ export const passwordMatches = (given: string, expected: string) => timingSafeEq
 const PEOPLE = { demo: "Alex Demo", maya: "Maya", leo: "Leo", nadia: "Nadia", sam: "Sam" } as const;
 type Person = keyof typeof PEOPLE;
 
-// [minutes ago, type, from, to, payload]
-const STORY: [number, string, Person, Person, Record<string, string | number>][] = [
-  [4, "praise", "maya", "demo", { category: "cooking", note: "That mushroom risotto. I am still thinking about it." }],
-  [25, "song_suggestion", "leo", "nadia", { title: "Paper Lanterns", artist: "The Night Ferries", note: "For your train ride." }],
-  [70, "memory", "nadia", "demo", { text: "The night we missed the last bus and walked home singing.", happenedOn: "2025-06-14" }],
-  [180, "question", "sam", "demo", { text: "What is one thing you want to try next year?" }],
-  [400, "praise", "demo", "leo", { category: "humour", note: "Nobody tells a story about a broken printer like you." }],
-  [900, "movie_suggestion", "maya", "sam", { title: "The Quiet Orchard", year: 2019, note: "Bring tissues." }],
-  [1500, "note", "leo", "maya", { text: "Thank you for checking on me this week. It helped." }],
+interface Story {
+  minutes: number;
+  type: string;
+  from: Person;
+  mentions: Person[];
+  payload: Record<string, string | string[]>;
+  responses?: Partial<Record<Person, Record<string, string | number | number[]>>>;
+  comments?: [Person, string][];
+}
+
+const STORY: Story[] = [
+  {
+    minutes: 4, type: "praise", from: "maya", mentions: ["demo"],
+    payload: { skill: "cooking", note: "That mushroom risotto. I am still thinking about it." },
+  },
+  {
+    minutes: 25, type: "ab", from: "leo", mentions: ["demo", "nadia", "sam"],
+    payload: { question: "Saturday plan?", a: "Hike early", b: "Long brunch" },
+    responses: { nadia: { choice: 1 }, sam: { choice: 0 } },
+    comments: [["nadia", "Brunch. I am not negotiating."]],
+  },
+  {
+    minutes: 90, type: "ranking", from: "nadia", mentions: ["demo", "maya"],
+    payload: { question: "Rank these for the road trip", items: ["Snacks", "Playlist", "Window seat"] },
+    responses: { maya: { order: [1, 0, 2] } },
+  },
+  {
+    minutes: 240, type: "music", from: "sam", mentions: ["demo", "leo"],
+    payload: { title: "Weightless, Marconi Union", note: "For when you cannot sleep." },
+    responses: { leo: { stars: 4 } },
+  },
+  {
+    minutes: 600, type: "question", from: "demo", mentions: ["maya", "leo"],
+    payload: { question: "What is one thing you want to try next year?" },
+    responses: { maya: { text: "Pottery. Badly, at first." } },
+  },
+  {
+    minutes: 1500, type: "movie", from: "maya", mentions: ["demo", "sam"],
+    payload: { title: "Paterson", url: "https://www.imdb.com/title/tt5247022/", note: "Quiet and lovely." },
+  },
 ];
 
 /** Recreates the demo data, so every restart gives a clean demo. Without a password it only removes it. */
@@ -43,10 +74,25 @@ export async function resetDemo(sql: Sql, enabled: boolean) {
     for (const [i, a] of everyone.entries()) {
       for (const b of everyone.slice(i + 1)) await tx`INSERT INTO friendships (user_a, user_b) VALUES (${a}, ${b})`;
     }
-    for (const [minutes, type, from, to, payload] of STORY) {
-      await tx`INSERT INTO interactions (type, actor_id, recipient_id, payload, created_at)
-               VALUES (${type}, ${ids[from]}, ${ids[to]}, ${tx.json(payload)},
-                       now() - make_interval(mins => ${minutes}))`;
+    for (const story of STORY) {
+      const [post] = await tx`
+        INSERT INTO posts (author_id, type, payload, created_at)
+        VALUES (${ids[story.from]}, ${story.type}, ${tx.json(story.payload)},
+                now() - make_interval(mins => ${story.minutes}))
+        RETURNING id`;
+      for (const who of story.mentions) {
+        await tx`INSERT INTO post_tags (post_id, user_id) VALUES (${post!.id}, ${ids[who]})`;
+        await tx`INSERT INTO notifications (user_id, actor_id, post_id, kind, created_at)
+                 VALUES (${ids[who]}, ${ids[story.from]}, ${post!.id}, 'mention',
+                         now() - make_interval(mins => ${story.minutes}))`;
+      }
+      for (const [who, response] of Object.entries(story.responses ?? {})) {
+        await tx`INSERT INTO responses (post_id, user_id, payload)
+                 VALUES (${post!.id}, ${ids[who as Person]}, ${tx.json(response!)})`;
+      }
+      for (const [who, body] of story.comments ?? []) {
+        await tx`INSERT INTO comments (post_id, user_id, body) VALUES (${post!.id}, ${ids[who]}, ${body})`;
+      }
     }
   });
 }

@@ -1,20 +1,35 @@
-import type { InteractionType } from "@circle/shared";
+import type { PostType } from "@circle/shared";
 
-export interface User {
+export interface Person {
   id: string;
   displayName: string;
-  isDemo?: boolean;
 }
 
-export interface Interaction {
+export interface User extends Person {
+  isDemo?: boolean;
+  skills?: { skill: string; count: number }[];
+}
+
+export interface Post {
   id: string;
-  type: InteractionType;
-  payload: Record<string, string | number | undefined>;
-  parentId: string | null;
-  parentText: string | null;
+  type: PostType;
+  payload: any;
   createdAt: string;
-  actor: User;
-  recipient: User;
+  author: Person;
+  mentioned: Person[];
+  responses: { user: Person; payload: any }[];
+  commentCount: number;
+  comments?: { id: string; user: Person; body: string; createdAt: string }[];
+}
+
+export interface Alert {
+  id: string;
+  kind: "mention" | "response" | "comment";
+  type: PostType;
+  postId: string;
+  actor: Person;
+  createdAt: string;
+  unread: boolean;
 }
 
 const TOKEN_KEY = "circle.token";
@@ -24,7 +39,7 @@ export const session = {
   clear: () => localStorage.removeItem(TOKEN_KEY),
 };
 
-export async function api<T = void>(method: "GET" | "POST" | "DELETE", path: string, body?: unknown): Promise<T> {
+export async function api<T = void>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
   const token = session.get();
   const res = await fetch(`/api${path}`, {
     method,

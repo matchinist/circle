@@ -17,7 +17,12 @@ export const friendRoutes = (sql: Sql): FastifyPluginAsync => async (app) => {
   app.get("/me", async (request) => {
     const [user] = await sql`SELECT id, display_name AS "displayName", COALESCE(email LIKE ${"%" + DEMO_DOMAIN}, false) AS "isDemo"
       FROM users WHERE id = ${request.userId}`;
-    return user;
+    const skills = await sql`
+      SELECT p.payload->>'skill' AS skill, count(DISTINCT p.author_id)::int AS count
+      FROM posts p JOIN post_tags t ON t.post_id = p.id
+      WHERE p.type = 'praise' AND t.user_id = ${request.userId}
+      GROUP BY 1 ORDER BY 2 DESC, 1`;
+    return { ...user, skills };
   });
 
   app.get("/friends", async (request) => ({

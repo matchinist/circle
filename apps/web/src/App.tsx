@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, session, type User } from "./api.ts";
-import { Logo } from "./brand.tsx";
-import { Composer } from "./Composer.tsx";
+import { Alerts } from "./Alerts.tsx";
+import { api, session, type Alert, type User } from "./api.ts";
+import { Icon, Logo, type IconName } from "./brand.tsx";
+import { Create } from "./Create.tsx";
 import { Feed } from "./Feed.tsx";
 import { Friends } from "./Friends.tsx";
 import { ConfirmSignIn, SignIn } from "./SignIn.tsx";
@@ -26,14 +27,20 @@ export function App() {
   return session.get() ? <Home /> : <SignIn invite={sessionStorage.getItem(INVITE_KEY)} />;
 }
 
+type Tab = "feed" | "alerts" | "friends";
+
 function Home() {
   const [me, setMe] = useState<User>();
   const [friends, setFriends] = useState<User[]>([]);
-  const [tab, setTab] = useState<"feed" | "friends">("feed");
+  const [tab, setTab] = useState<Tab>("feed");
+  const [creating, setCreating] = useState(false);
+  const [alerts, setAlerts] = useState<Alert[]>([]);
+  const [focus, setFocus] = useState<string>();
   const [invite, setInvite] = useState(() => sessionStorage.getItem(INVITE_KEY));
   const [inviter, setInviter] = useState<{ inviterId: string; inviterName: string }>();
   const [notice, setNotice] = useState("");
   const [version, setVersion] = useState(0);
+  const [feedVersion, setFeedVersion] = useState(0);
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
 
   useEffect(() => {
@@ -55,6 +62,33 @@ function Home() {
         closeInvite();
       });
   }, [invite]);
+
+  // Check for new alerts while the page is visible, and refresh the feed when one arrives.
+  const newest = alerts[0]?.id;
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState !== "visible") return;
+      api<{ items: Alert[] }>("GET", "/notifications")
+        .then((result) => setAlerts(result.items))
+        .catch(() => {});
+    };
+    check();
+    const timer = setInterval(check, 10000);
+    return () => clearInterval(timer);
+  }, [version]);
+  useEffect(() => {
+    if (newest) setFeedVersion((v) => v + 1);
+  }, [newest]);
+
+  function show(next: Tab, postId?: string) {
+    setFocus(postId);
+    setTab(next);
+    scrollTo(0, 0);
+    // Leaving the alerts list marks what you saw as read.
+    if (tab === "alerts" && alerts.some((a) => a.unread)) {
+      api("POST", "/notifications/read").then(refresh).catch(() => {});
+    }
+  }
 
   function closeInvite() {
     sessionStorage.removeItem(INVITE_KEY);
@@ -84,18 +118,34 @@ function Home() {
     closeInvite();
   }
 
-  if (!me) return <main>{notice || "Loading…"}</main>;
+  if (!me) return <main className="empty">{notice || "Loading…"}</main>;
+
+  const unread = alerts.filter((a) => a.unread).length;
+  const nav = (target: Tab, icon: IconName, label: string) => (
+    <button aria-current={tab === target ? "page" : undefined} onClick={() => show(target)}>
+      <Icon name={icon} />
+      {label}
+    </button>
+  );
 
   return (
     <main>
-      <header>
-        <h1 className="wordmark">
-          <Logo size={32} /> Circle
+      <header className="top">
+        <h1>
+          <Logo size={26} /> Circle
         </h1>
-        <span>
-          {me.displayName}{" "}
+        <span className="who">
           <button
-            className="link"
+            className="icon bell"
+            aria-label="Alerts"
+            aria-current={tab === "alerts" ? "page" : undefined}
+            onClick={() => show("alerts")}
+          >
+            <Icon name="bell" />
+            {unread > 0 && <b className="badge">{unread}</b>}
+          </button>
+          <button
+            className="text quiet"
             onClick={async () => {
               await api("POST", "/auth/sign-out").catch(() => {});
               session.clear();
@@ -110,11 +160,11 @@ function Home() {
       {invite && inviter && (
         <section className="card">
           <p>{inviter.inviterName} invited you to be close friends.</p>
-          <button onClick={acceptInvite}>Accept invite</button>{" "}
-          <button className="link" onClick={closeInvite}>
+          <button className="primary" onClick={acceptInvite}>Accept invite</button>{" "}
+          <button className="text" onClick={closeInvite}>
             Ignore
           </button>
-          <button className="link" onClick={blockInviter}>
+          <button className="text" onClick={blockInviter}>
             Block
           </button>
         </section>
@@ -122,22 +172,41 @@ function Home() {
       {notice && <p role="status">{notice}</p>}
       {me.isDemo && <p className="muted">Demo account with made-up people. It resets when the app restarts.</p>}
 
-      <nav>
-        <button aria-pressed={tab === "feed"} onClick={() => setTab("feed")}>
-          Feed
+      {tab === "feed" && (
+        <>
+          {!!me.skills?.length && (
+            <p className="skills" aria-label="Your skills">
+              {me.skills.map((s) => (
+                <span key={s.skill}>
+                  {s.skill} <b>+{s.count}</b>
+                </span>
+              ))}
+            </p>
+          )}
+          <Feed me={me} version={version + feedVersion} focus={focus} onChange={refresh} />
+        </>
+      )}
+      {tab === "alerts" && <Alerts alerts={alerts} onOpen={(postId) => show("feed", postId)} />}
+      {tab === "friends" && <Friends friends={friends} isDemo={me.isDemo} onChange={refresh} />}
+
+      <nav className="bar">
+        {nav("feed", "home", "Feed")}
+        <button className="plus" onClick={() => setCreating(true)} aria-label="New post">
+          <Icon name="plus" size={30} />
         </button>
-        <button aria-pressed={tab === "friends"} onClick={() => setTab("friends")}>
-          Friends ({friends.length})
-        </button>
+        {nav("friends", "people", "Friends")}
       </nav>
 
-      {tab === "feed" ? (
-        <>
-          <Composer friends={friends} onSent={refresh} />
-          <Feed me={me} version={version} onChange={refresh} />
-        </>
-      ) : (
-        <Friends friends={friends} isDemo={me.isDemo} onChange={refresh} />
+      {creating && (
+        <Create
+          friends={friends}
+          onClose={() => setCreating(false)}
+          onPosted={() => {
+            setCreating(false);
+            show("feed");
+            refresh();
+          }}
+        />
       )}
     </main>
   );

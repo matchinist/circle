@@ -41,7 +41,7 @@ async function requestLink(email: string, invite?: string) {
 async function signUp(name: string) {
   const link = await requestLink(`${name}@example.com`);
   const { token } = (await post("/auth/email/verify", { token: link, displayName: name })).json();
-  const call = (method: "GET" | "POST" | "DELETE", path: string, payload?: object) =>
+  const call = (method: "GET" | "POST" | "PUT" | "DELETE", path: string, payload?: object) =>
     app.inject({ method, url: `/api${path}`, payload, headers: { authorization: `Bearer ${token}` } });
   const { id } = (await call("GET", "/me")).json();
   return { id: id as string, call };
@@ -54,7 +54,7 @@ async function befriend(a: User, b: User) {
 }
 
 const praise = (from: User, to: User) =>
-  from.call("POST", "/interactions", { type: "praise", recipientId: to.id, payload: { category: "cooking" } });
+  from.call("POST", "/posts", { type: "praise", mentionIds: [to.id], payload: { skill: "cooking" } });
 
 const feedIds = async (user: User) =>
   (await user.call("GET", "/feed")).json().items.map((i: { id: string }) => i.id);
@@ -106,35 +106,85 @@ describe("feed visibility", () => {
   });
 });
 
-describe("interactions", () => {
-  it("requires friendship and a valid payload", async () => {
+const create = async (from: User, type: string, to: User[], payload: object) =>
+  from.call("POST", "/posts", { type, mentionIds: to.map((u) => u.id), payload });
+const read = async (user: User, id: string) => (await user.call("GET", `/posts/${id}`)).json();
+const alerts = async (user: User) => (await user.call("GET", "/notifications")).json();
+
+describe("posts", () => {
+  it("only mentions friends, and checks links belong to the right service", async () => {
     const { ann, bob } = await trio();
     const dan = await signUp("dan");
     expect((await praise(dan, ann)).statusCode).toBe(403);
-    const bad = await ann.call("POST", "/interactions", {
-      type: "song_suggestion",
-      recipientId: bob.id,
-      payload: { title: "x", url: "javascript:alert(1)" },
-    });
-    expect(bad.statusCode).toBe(400);
+    expect((await create(ann, "ab", [bob, dan], { question: "?", a: "x", b: "y" })).statusCode).toBe(403);
+    for (const [type, good, bad] of [
+      ["movie", "https://www.imdb.com/title/tt5247022/", "https://imdb.com.evil.test/x"],
+      ["music", "https://open.spotify.com/track/abc", "https://spotify.example.com/x"],
+      ["place", "https://www.google.com.tr/maps/place/x", "https://www.google.com/search?q=x"],
+    ] as const) {
+      expect((await create(ann, type, [bob], { title: "t", url: good })).statusCode).toBe(201);
+      expect((await create(ann, type, [bob], { title: "t", url: bad })).statusCode).toBe(400);
+      expect((await create(ann, type, [bob], { title: "t", url: "javascript:alert(1)" })).statusCode).toBe(400);
+    }
   });
 
-  it("lets only the person asked answer a question", async () => {
+  it("lets only mentioned friends vote, once each, and alerts the author once", async () => {
     const { ann, bob, cat } = await trio();
-    const question = (
-      await ann.call("POST", "/interactions", { type: "question", recipientId: bob.id, payload: { text: "Why?" } })
-    ).json();
-    const answer = (from: User) =>
-      from.call("POST", "/interactions", {
-        type: "answer",
-        recipientId: ann.id,
-        parentId: question.id,
-        payload: { text: "Because" },
-      });
-    expect((await answer(cat)).statusCode).toBe(400);
-    expect((await answer(bob)).statusCode).toBe(201);
-    const [latest] = (await cat.call("GET", "/feed")).json().items;
-    expect(latest).toMatchObject({ type: "answer", parentText: "Why?" });
+    const { id } = (await create(ann, "ab", [bob], { question: "?", a: "x", b: "y" })).json();
+    expect((await alerts(bob)).unread).toBe(1);
+    expect((await alerts(cat)).unread).toBe(0);
+    const vote = (user: User, choice: number) => user.call("PUT", `/posts/${id}/response`, { payload: { choice } });
+    expect((await vote(cat, 0)).statusCode).toBe(403);
+    expect((await vote(ann, 0)).statusCode).toBe(403);
+    expect((await vote(bob, 2)).statusCode).toBe(400);
+    expect((await vote(bob, 0)).statusCode).toBe(204);
+    expect((await vote(bob, 1)).statusCode).toBe(204);
+    expect((await read(cat, id)).responses).toEqual([{ user: { id: bob.id, displayName: "bob" }, payload: { choice: 1 } }]);
+    expect((await alerts(ann)).unread).toBe(1);
+    await ann.call("POST", "/notifications/read");
+    expect((await alerts(ann)).unread).toBe(0);
+  });
+
+  it("requires a ranking to use every item once", async () => {
+    const { ann, bob } = await trio();
+    const { id } = (await create(ann, "ranking", [bob], { question: "?", items: ["a", "b", "c"] })).json();
+    const rank = (order: number[]) => bob.call("PUT", `/posts/${id}/response`, { payload: { order } });
+    expect((await rank([0, 0, 1])).statusCode).toBe(400);
+    expect((await rank([0, 1])).statusCode).toBe(400);
+    expect((await rank([2, 0, 1])).statusCode).toBe(204);
+  });
+
+  it("shows a group post to outsiders only if everyone in it is their friend", async () => {
+    const { ann, bob, cat } = await trio();
+    const dan = await signUp("dan");
+    await befriend(ann, dan);
+    const { id } = (await create(ann, "question", [bob, dan], { question: "?" })).json();
+    expect(await feedIds(bob)).toEqual([id]);
+    expect(await feedIds(cat)).toEqual([]);
+    await befriend(cat, dan);
+    expect(await feedIds(cat)).toEqual([id]);
+    expect((await cat.call("POST", `/posts/${id}/comments`, { body: "hi" })).statusCode).toBe(403);
+  });
+
+  it("hides replies from co-mentioned people who are not your friends", async () => {
+    const { ann, bob } = await trio();
+    const dan = await signUp("dan");
+    await befriend(ann, dan);
+    const { id } = (await create(ann, "question", [bob, dan], { question: "?" })).json();
+    await dan.call("POST", `/posts/${id}/comments`, { body: "from dan" });
+    expect((await read(ann, id)).comments).toHaveLength(1);
+    expect((await read(bob, id)).comments).toHaveLength(0);
+  });
+
+  it("lets a mentioned friend remove themselves, and the author delete", async () => {
+    const { ann, bob, cat } = await trio();
+    const { id } = (await create(ann, "praise", [bob, cat], { skill: "humour" })).json();
+    expect((await bob.call("GET", "/me")).json().skills).toEqual([{ skill: "humour", count: 1 }]);
+    expect((await bob.call("DELETE", `/posts/${id}`)).statusCode).toBe(204);
+    expect((await bob.call("GET", "/me")).json().skills).toEqual([]);
+    expect((await read(cat, id)).mentioned).toHaveLength(1);
+    expect((await ann.call("DELETE", `/posts/${id}`)).statusCode).toBe(204);
+    expect(await feedIds(cat)).toEqual([]);
   });
 });
 
@@ -289,7 +339,7 @@ describe("demo account", () => {
     const headers = { authorization: `Bearer ${(await login(demo, demoPassword)).json().token}` };
     const get = async (url: string) => (await demo.inject({ url: `/api${url}`, headers })).json();
     expect((await get("/me")).isDemo).toBe(true);
-    expect((await get("/feed")).items).toHaveLength(7);
+    expect((await get("/feed")).items).toHaveLength(6);
 
     const real = await signUp("ann");
     expect(await feedIds(real)).toEqual([]);

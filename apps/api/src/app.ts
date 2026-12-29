@@ -6,7 +6,7 @@ import type { Sql } from "./db.ts";
 import type { Mailer } from "./mailer.ts";
 import { authRoutes } from "./routes/auth.ts";
 import { friendRoutes } from "./routes/friends.ts";
-import { interactionRoutes } from "./routes/interactions.ts";
+import { postRoutes } from "./routes/posts.ts";
 
 interface Options {
   sql: Sql;
@@ -56,7 +56,7 @@ export function buildApp({ sql, mailer, appUrl, authRateLimit = 10, trustProxy =
           return reply.status(204).send();
         });
         authed.register(friendRoutes(sql));
-        authed.register(interactionRoutes(sql));
+        authed.register(postRoutes(sql));
       });
     },
     { prefix: "/api" },

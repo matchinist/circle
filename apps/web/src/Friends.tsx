@@ -126,10 +126,10 @@ export function Friends({ friends, isDemo, onChange }: Props) {
             {friend.displayName}
           </span>
           <span>
-            <button className="link" onClick={() => remove(friend)}>
+            <button className="text quiet" onClick={() => remove(friend)}>
               Remove
             </button>
-            <button className="link" onClick={() => block(friend)}>
+            <button className="text quiet" onClick={() => block(friend)}>
               Block
             </button>
           </span>
@@ -140,7 +140,7 @@ export function Friends({ friends, isDemo, onChange }: Props) {
       {blocked.map((user) => (
         <div className="card row" key={user.id}>
           <span>{user.displayName}</span>
-          <button className="link" onClick={() => unblock(user)}>
+          <button className="text quiet" onClick={() => unblock(user)}>
             Unblock
           </button>
         </div>
@@ -149,7 +149,7 @@ export function Friends({ friends, isDemo, onChange }: Props) {
       {!isDemo && (
         <>
           <h2>Your account</h2>
-          <button className="link" onClick={deleteAccount}>
+          <button className="text quiet" onClick={deleteAccount}>
             Delete my account
           </button>
         </>
