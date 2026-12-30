@@ -54,11 +54,11 @@ export function Create({ friends, onClose, onPosted }: { friends: Person[]; onCl
 
       {!type &&
         GROUPS.map((group) => (
-          <section key={group}>
+          <section key={group} className={`group ${group.toLowerCase()}`}>
             <h3>{group}</h3>
             {TYPES.filter((t) => getDefinition(t).group === group).map((t) => (
               <button key={t} className="option" onClick={() => setType(t)}>
-                <span className={`glyph ${group.toLowerCase()}`}>
+                <span className="glyph">
                   <Icon name={t} />
                 </span>
                 <span>

@@ -66,13 +66,14 @@ export function PostCard({ post, me, focused, onChange }: { post: Post; me: User
   const who = names.length > 3 ? `${names.slice(0, 2).join(", ")} and ${names.length - 2} others` : names.join(", ");
 
   return (
-    <article className="post" id={`post-${post.id}`}>
+    <article className={`post ${getDefinition(current.type).group.toLowerCase()}`} id={`post-${post.id}`}>
       <header>
         <Avatar name={current.author.displayName} />
         <p>
           <strong className="cap">{name(current.author)}</strong> {HEADLINES[current.type]} <strong>{who}</strong>
           <small>
-            {getDefinition(current.type).label} · {ago(current.createdAt)}
+            <span className="tag">{getDefinition(current.type).label}</span>
+            {ago(current.createdAt)}
           </small>
         </p>
       </header>
@@ -133,9 +134,18 @@ function Body({ post, me, canRespond, respond }: BodyProps) {
         <div className="two">
           {[payload.a, payload.b].map((label, choice) => {
             const voters = responses.filter((r) => r.payload.choice === choice);
+            const share = responses.length ? Math.round((voters.length / responses.length) * 100) : 0;
             return (
-              <button key={choice} className="choice" aria-pressed={mine?.choice === choice} disabled={!canRespond} onClick={() => respond({ choice })}>
+              <button
+                key={choice}
+                className="choice"
+                aria-pressed={mine?.choice === choice}
+                disabled={!canRespond}
+                onClick={() => respond({ choice })}
+                style={{ "--share": `${share}%` } as React.CSSProperties}
+              >
                 <span>{label}</span>
+                {responses.length > 0 && <b>{share}%</b>}
                 <small>{voters.length ? voters.map((v) => v.user.displayName).join(", ") : "No votes"}</small>
               </button>
             );
@@ -176,7 +186,7 @@ function Body({ post, me, canRespond, respond }: BodyProps) {
     return (
       <>
         <p className="skill">
-          <b>+1</b> {payload.skill}
+          <b>+1</b> <span>{payload.skill}</span>
         </p>
         {payload.note && <p className="note">{payload.note}</p>}
       </>
