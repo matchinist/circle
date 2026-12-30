@@ -6,6 +6,12 @@ A small social app for close friends: up to 30 friends each, who ask, suggest an
 
 On the repository page choose **Code > Codespaces > Create codespace on main**. The first start takes a few minutes, then the app starts itself and the terminal shows its address and the demo password. If it does not open, use the **Ports** tab, port 3000.
 
+To let a friend in, run this in the codespace terminal. It starts the app, makes the port public, checks the link and creates their password login:
+
+```bash
+bash .devcontainer/share.sh friend@example.com Friend
+```
+
 This is for testing, not hosting: the codespace stops when idle. The port is private to you; making it public in the **Ports** tab lets anyone with the address reach it.
 
 ## Run locally
