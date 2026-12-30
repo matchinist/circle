@@ -49,7 +49,7 @@ function Brand() {
       <Logo size={88} />
       <h1>Circle</h1>
       <p className="pitch">
-        Your <mark>30 closest</mark> people. Ask, suggest, cheer.
+        Your 30 closest people. Ask, suggest, cheer.
       </p>
     </div>
   );
