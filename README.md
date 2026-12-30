@@ -45,6 +45,16 @@ pnpm test
 
 People get a single-use link by email that expires in 15 minutes. To send real email, set `SMTP_URL`, `MAIL_FROM` and `APP_URL` (see `.env.example`). Each address can have 3 unused links at a time, and each visitor is limited to 10 requests a minute on each sign-in route. Behind a reverse proxy, set `TRUST_PROXY=true`.
 
+## Live site: GitHub Pages and Supabase
+
+Every push to `main` publishes `apps/web` to GitHub Pages, built to use Supabase instead of the API server.
+
+1. In Supabase, open **SQL Editor**, paste `supabase/schema.sql` and run it. Run it again after it changes.
+2. Under **Authentication > Sign In / Providers > Email**, turn off **Confirm email** to let people in without an email. Leave it on only with your own SMTP server set up.
+3. Under **Authentication > URL Configuration**, set **Site URL** to the address of the site.
+
+On the live site people sign up with email and password. The email-link, username and demo sign-ins belong to the API server only. The rules live twice, in `apps/api` and in `supabase/schema.sql`, so change both.
+
 ## Deploy
 
 The `Dockerfile` builds one container that serves the web app and the API, and applies database migrations when it starts. It runs anywhere that has Postgres. It needs `DATABASE_URL`, `APP_URL`, `SMTP_URL` and `MAIL_FROM`.

@@ -6,6 +6,8 @@ import { Create } from "./Create.tsx";
 import { Feed } from "./Feed.tsx";
 import { Friends } from "./Friends.tsx";
 import { ConfirmSignIn, SignIn } from "./SignIn.tsx";
+import { supabase } from "./supabase.ts";
+import { SupabaseSignIn } from "./SupabaseSignIn.tsx";
 
 const INVITE_KEY = "circle.invite";
 
@@ -14,7 +16,8 @@ let signInToken: string | undefined;
 const invitePath = location.pathname.match(/^\/invite\/([\w-]+)$/);
 if (invitePath) {
   sessionStorage.setItem(INVITE_KEY, invitePath[1]!);
-  history.replaceState(null, "", "/");
+  // Keep what follows "#": a confirmation link carries the new session there.
+  history.replaceState(null, "", "/" + location.hash);
 } else if (location.pathname === "/signin") {
   const [token, invite] = location.hash.slice(1).split(".");
   signInToken = token || undefined;
@@ -24,7 +27,9 @@ if (invitePath) {
 
 export function App() {
   if (signInToken) return <ConfirmSignIn token={signInToken} />;
-  return session.get() ? <Home /> : <SignIn invite={sessionStorage.getItem(INVITE_KEY)} />;
+  if (session.get()) return <Home />;
+  const invite = sessionStorage.getItem(INVITE_KEY);
+  return supabase ? <SupabaseSignIn invite={invite} /> : <SignIn invite={invite} />;
 }
 
 type Tab = "feed" | "alerts" | "friends";

@@ -1,4 +1,5 @@
 import type { PostType } from "@circle/shared";
+import { isSignedIn, supabase, supabaseApi } from "./supabase.ts";
 
 export interface Person {
   id: string;
@@ -34,12 +35,14 @@ export interface Alert {
 
 const TOKEN_KEY = "circle.token";
 export const session = {
-  get: () => localStorage.getItem(TOKEN_KEY),
+  // With Supabase, its own library keeps the session; we only need to know there is one.
+  get: () => (supabase ? (isSignedIn() ? "supabase" : null) : localStorage.getItem(TOKEN_KEY)),
   set: (token: string) => localStorage.setItem(TOKEN_KEY, token),
   clear: () => localStorage.removeItem(TOKEN_KEY),
 };
 
 export async function api<T = void>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
+  if (supabase) return (await supabaseApi(method, path, body)) as T;
   const token = session.get();
   const res = await fetch(`/api${path}`, {
     method,

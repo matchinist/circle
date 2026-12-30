@@ -2,9 +2,6 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api, session } from "./api.ts";
 import { Logo } from "./brand.tsx";
 
-/** Set for the GitHub Pages build, which has no server behind it yet. */
-const PREVIEW = import.meta.env.VITE_PREVIEW === "true";
-
 export function SignIn({ invite }: { invite: string | null }) {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
@@ -24,8 +21,6 @@ export function SignIn({ invite }: { invite: string | null }) {
   return (
     <main className="login">
       <Brand />
-      {PREVIEW && <p role="status">Not open yet. Sign-in is coming soon.</p>}
-      <fieldset className="plain" disabled={PREVIEW}>
       {sent ? (
         <section className="card">
           <p>Check {email} for your sign-in link. It works for 15 minutes.</p>
@@ -44,12 +39,11 @@ export function SignIn({ invite }: { invite: string | null }) {
         </form>
       )}
       <PasswordSignIn />
-      </fieldset>
     </main>
   );
 }
 
-function Brand() {
+export function Brand() {
   return (
     <div className="brand">
       <Logo size={88} />

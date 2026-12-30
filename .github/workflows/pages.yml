@@ -26,8 +26,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
         env:
-          # GitHub Pages has no server yet, so sign-in is switched off there.
-          VITE_PREVIEW: "true"
+          # Both are public by design: the database decides what each signed-in person may do.
+          VITE_SUPABASE_URL: https://twtsyjeuqafjmekpzzkj.supabase.co
+          VITE_SUPABASE_KEY: sb_publishable_9Sd-knQlXowBBHrwFCH1Cg_o-RVxNgL
       # Makes addresses such as /invite/... load the app.
       - run: cp apps/web/dist/index.html apps/web/dist/404.html
       - uses: actions/upload-pages-artifact@v3
